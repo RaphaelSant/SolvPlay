@@ -29,7 +29,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <a href="{{ route('organizer.dashboard') }}" class="text-xs font-semibold text-primary">← Painel do organizador</a>
-                <h1 class="mt-1 flex items-center gap-2 text-xl sm:text-2xl"><span>{{ $event->sport->emoji }}</span><span class="truncate">{{ $event->title }}</span></h1>
+                <h1 class="mt-1 flex items-center gap-2 text-xl sm:text-2xl"><span>{{ $event->sport->emoji }}</span><span class="line-clamp-2 sm:truncate">{{ $event->title }}</span></h1>
                 <p class="text-sm text-muted"><span class="capitalize">{{ $event->starts_at->translatedFormat('D, d/m') }}</span> · <span class="mono">{{ $event->starts_at->format('H:i') }}</span> · {{ $event->venue->name }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -46,19 +46,19 @@
         </div>
 
         {{-- KPIs --}}
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div class="card card-pad"><p class="kpi-label">Vagas ocupadas</p><p class="kpi-value mt-1"><span x-text="state.event.occupied"></span><span class="text-base text-muted" x-text="'/' + state.event.max"></span></p></div>
-            <div class="card card-pad"><p class="kpi-label">Chegaram</p><p class="kpi-value mt-1 text-emerald-600" x-text="count('arrived')"></p></div>
-            <div class="card card-pad"><p class="kpi-label">Pendentes</p><p class="kpi-value mt-1 text-accent-600" x-text="count('pending')"></p></div>
-            <div class="card card-pad"><p class="kpi-label">Jogos</p><p class="kpi-value mt-1" x-text="state.live.totals.games"></p></div>
+        <div class="grid grid-cols-4 gap-2 sm:gap-3">
+            <div class="card px-2 py-3 text-center sm:p-5 sm:text-left"><p class="truncate text-[10px] font-medium uppercase tracking-wider text-muted sm:text-xs"><span class="sm:hidden">Vagas</span><span class="hidden sm:inline">Vagas ocupadas</span></p><p class="mono mt-1 text-lg font-semibold sm:text-3xl"><span x-text="state.event.occupied"></span><span class="text-xs text-muted sm:text-base" x-text="'/' + state.event.max"></span></p></div>
+            <div class="card px-2 py-3 text-center sm:p-5 sm:text-left"><p class="truncate text-[10px] font-medium uppercase tracking-wider text-muted sm:text-xs">Chegaram</p><p class="mono mt-1 text-lg font-semibold text-emerald-600 sm:text-3xl" x-text="count('arrived')"></p></div>
+            <div class="card px-2 py-3 text-center sm:p-5 sm:text-left"><p class="truncate text-[10px] font-medium uppercase tracking-wider text-muted sm:text-xs">Pendentes</p><p class="mono mt-1 text-lg font-semibold text-accent-600 sm:text-3xl" x-text="count('pending')"></p></div>
+            <div class="card px-2 py-3 text-center sm:p-5 sm:text-left"><p class="truncate text-[10px] font-medium uppercase tracking-wider text-muted sm:text-xs">Jogos</p><p class="mono mt-1 text-lg font-semibold sm:text-3xl" x-text="state.live.totals.games"></p></div>
         </div>
 
         {{-- Abas --}}
-        <div class="scrollbar-none -mx-3 flex gap-1 overflow-x-auto rounded-2xl bg-line/50 p-1 px-3 sm:mx-0 sm:inline-flex">
-            <button type="button" @click="tab = 'participants'" class="tab shrink-0" :class="tab === 'participants' && 'tab-on'">👥 Participantes</button>
-            <button type="button" @click="tab = 'teams'" class="tab shrink-0" :class="tab === 'teams' && 'tab-on'">👕 Times</button>
-            <button type="button" @click="tab = 'games'" class="tab shrink-0" :class="tab === 'games' && 'tab-on'"><span x-show="current?.status === 'live'" class="live-dot mr-1"></span>⏱️ Jogos</button>
-            <button type="button" @click="tab = 'stats'" class="tab shrink-0" :class="tab === 'stats' && 'tab-on'">📊 Estatísticas</button>
+        <div class="grid grid-cols-4 gap-1 rounded-2xl bg-line/50 p-1 sm:inline-flex">
+            <button type="button" @click="tab = 'participants'" class="tab flex flex-col items-center gap-0.5 px-1 text-[11px] sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm" :class="tab === 'participants' && 'tab-on'"><span>👥</span><span class="sm:hidden">Lista</span><span class="hidden sm:inline">Participantes</span></button>
+            <button type="button" @click="tab = 'teams'" class="tab flex flex-col items-center gap-0.5 px-1 text-[11px] sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm" :class="tab === 'teams' && 'tab-on'"><span>👕</span>Times</button>
+            <button type="button" @click="tab = 'games'" class="tab flex flex-col items-center gap-0.5 px-1 text-[11px] sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm" :class="tab === 'games' && 'tab-on'"><span>⏱️</span><span class="flex items-center gap-1"><span x-show="current?.status === 'live'" class="live-dot"></span>Jogos</span></button>
+            <button type="button" @click="tab = 'stats'" class="tab flex flex-col items-center gap-0.5 px-1 text-[11px] sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm" :class="tab === 'stats' && 'tab-on'"><span>📊</span><span class="sm:hidden">Números</span><span class="hidden sm:inline">Estatísticas</span></button>
         </div>
 
         {{-- ================= PARTICIPANTES ================= --}}
@@ -130,7 +130,7 @@
         <section x-show="tab === 'teams'" x-cloak class="space-y-5">
             <div class="card card-pad" x-show="!state.event.teams_locked">
                 <div class="flex flex-wrap items-end gap-3">
-                    <div class="min-w-0 flex-1">
+                    <div class="w-full min-w-0 lg:w-auto lg:flex-1">
                         <p class="label">Como dividir os times?</p>
                         <div class="grid gap-2 sm:grid-cols-3">
                             <label class="cursor-pointer rounded-2xl border-2 p-3 transition" :class="buildMode === 'arrival' ? 'border-primary bg-primary-50' : 'border-line'">
@@ -144,11 +144,11 @@
                             </label>
                         </div>
                     </div>
-                    <div class="w-28">
+                    <div class="w-24 shrink-0 sm:w-28">
                         <label class="label" for="nteams">Nº de times</label>
                         <input id="nteams" type="number" min="2" max="8" x-model.number="buildTeams" class="input mono">
                     </div>
-                    <button type="button" @click="buildTeamsNow()" :disabled="busy" class="btn-accent"><x-icon name="zap" class="size-4"/>Montar times</button>
+                    <button type="button" @click="buildTeamsNow()" :disabled="busy" class="btn-accent flex-1 lg:flex-none"><x-icon name="zap" class="size-4"/>Montar times</button>
                 </div>
                 <p class="mt-3 text-xs text-muted"><b class="mono text-ink" x-text="state.event.eligible"></b> jogadores elegíveis (com check-in; se ninguém fez check-in, todos os confirmados). Sugestão: <b class="mono text-ink" x-text="state.event.suggested_teams"></b> times de <span x-text="state.event.players_per_team"></span>.</p>
             </div>
@@ -326,10 +326,10 @@
             <div class="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
                 <div class="card card-pad">
                     <h2 class="text-base">Classificação</h2>
-                    <table class="table mt-3">
+                    <div class="-mx-4 mt-3 overflow-x-auto sm:mx-0"><table class="table min-w-[340px]">
                         <thead><tr><th>Time</th><th class="text-center">J</th><th class="text-center">V</th><th class="text-center">E</th><th class="text-center">D</th><th class="text-center">SG</th><th class="text-center">P</th></tr></thead>
                         <tbody><template x-for="t in state.live.table" :key="t.id"><tr><td><span class="mr-1.5 inline-block size-2.5 rounded-full" :style="`background:${t.color}`"></span><span class="font-medium" x-text="t.name"></span></td><td class="mono text-center" x-text="t.played"></td><td class="mono text-center" x-text="t.wins"></td><td class="mono text-center" x-text="t.draws"></td><td class="mono text-center" x-text="t.losses"></td><td class="mono text-center" x-text="t.gd"></td><td class="mono text-center font-semibold" x-text="t.points"></td></tr></template></tbody>
-                    </table>
+                    </table></div>
                 </div>
                 <div class="card card-pad">
                     <div class="flex items-center justify-between">
@@ -348,7 +348,7 @@
 
         {{-- Modal de lance --}}
         <div x-cloak x-show="scoreModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="scoreModal = null">
-            <div x-show="scoreModal" x-transition @click.outside="scoreModal = null" class="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+            <div x-show="scoreModal" x-transition @click.outside="scoreModal = null" class="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
                 <template x-if="scoreModal">
                     <div>
                         <div class="flex items-center justify-between">
@@ -378,7 +378,7 @@
                         <template x-if="scoreModal.type === 'highlight'">
                             <div><label class="label mt-4" for="note">Descrição</label><input id="note" x-model="playNote" maxlength="200" placeholder="Ex.: Gol de bicicleta!" class="input"></div>
                         </template>
-                        <button type="button" @click="savePlay()" :disabled="busy" class="btn-accent btn-lg mt-5 w-full">Registrar</button>
+                        <div class="sticky -bottom-5 -mx-5 mt-5 bg-white px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-3"><button type="button" @click="savePlay()" :disabled="busy" class="btn-accent btn-lg w-full">Registrar</button></div>
                     </div>
                 </template>
             </div>

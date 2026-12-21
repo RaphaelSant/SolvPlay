@@ -26,7 +26,7 @@
                 <h3 class="border-b border-line px-5 py-3 text-sm">Partidas organizadas</h3>
                 <ul class="divide-y divide-line">
                     @forelse($events as $e)
-                        <li class="flex items-center gap-3 px-5 py-2.5 text-sm"><span>{{ $e->sport->emoji }}</span><a href="{{ route('events.show', $e) }}" class="flex-1 truncate hover:text-primary">{{ $e->title }}</a><span class="mono text-xs text-muted">{{ $e->starts_at->format('d/m/Y') }}</span><x-badge :color="$e->status->color()">{{ $e->status->label() }}</x-badge></li>
+                        <li class="flex items-center gap-3 px-4 py-2.5 text-sm sm:px-5"><span>{{ $e->sport->emoji }}</span><div class="min-w-0 flex-1"><a href="{{ route('events.show', $e) }}" class="block truncate font-medium hover:text-primary">{{ $e->title }}</a><span class="mono text-xs text-muted">{{ $e->starts_at->format('d/m/Y') }}</span></div><x-badge :color="$e->status->color()" class="shrink-0">{{ $e->status->label() }}</x-badge></li>
                     @empty <li class="px-5 py-6 text-center text-sm text-muted">Nenhuma.</li> @endforelse
                 </ul>
             </section>

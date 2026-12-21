@@ -14,9 +14,10 @@
     <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('home') }}" class="btn-ghost btn-sm -ml-2 mb-3"><x-icon name="arrow-left" class="size-4"/>Voltar</a>
 
     <div class="grid gap-5 lg:grid-cols-[1fr_360px]">
-        <div class="space-y-5">
+        {{-- Mobile: blocos viram itens do grid (inscrição logo após o topo); desktop: duas colunas --}}
+        <div class="contents lg:block lg:space-y-5">
             {{-- Hero --}}
-            <section class="card relative overflow-hidden animate-fade-up">
+            <section class="card relative order-1 overflow-hidden animate-fade-up">
                 <div class="relative p-5 text-white sm:p-7" style="background: linear-gradient(135deg, {{ $event->sport->color }} 0%, #0B2D47 100%)">
                     <div class="absolute -right-6 -top-6 text-[9rem] leading-none opacity-15 select-none">{{ $event->sport->emoji }}</div>
                     <div class="relative">
@@ -39,7 +40,7 @@
             </section>
 
             @if($event->description || $event->rules)
-                <section class="card card-pad space-y-4">
+                <section class="card card-pad order-3 space-y-4">
                     @if($event->description)
                         <div><h2 class="text-base">Sobre a partida</h2><p class="mt-1.5 whitespace-pre-line text-sm text-muted">{{ $event->description }}</p></div>
                     @endif
@@ -56,7 +57,7 @@
             @endif
 
             {{-- Jogadores --}}
-            <section class="card card-pad">
+            <section class="card card-pad order-4">
                 <div class="flex items-center justify-between">
                     <h2 class="text-base">Quem vai <span class="mono text-sm text-muted">({{ $players->count() }}/{{ $event->max_participants }})</span></h2>
                     @if($event->status->value === 'in_progress')<a href="{{ route('events.live', $event) }}" class="btn-accent btn-sm"><span class="live-dot bg-white"></span>Placar ao vivo</a>@endif
@@ -82,8 +83,8 @@
         </div>
 
         {{-- Coluna de ação --}}
-        <aside class="space-y-4 lg:sticky lg:top-24 lg:self-start">
-            <div class="card card-pad animate-fade-up">
+        <aside class="contents lg:sticky lg:top-24 lg:block lg:space-y-4 lg:self-start">
+            <div class="card card-pad order-2 animate-fade-up">
                 <div class="flex items-end justify-between">
                     <div><p class="kpi-label">Vagas</p><p class="kpi-value {{ $slots ? 'text-primary' : 'text-accent-600' }}">{{ $slots }}<span class="text-base text-muted">/{{ $event->max_participants }}</span></p></div>
                     <x-badge :color="$event->status->color()">{{ $event->status->label() }}</x-badge>
@@ -129,7 +130,7 @@
                 </div>
             </div>
 
-            <div class="card overflow-hidden">
+            <div class="card order-5 overflow-hidden">
                 <div x-data="miniMap({ lat: {{ $event->lat }}, lng: {{ $event->lng }}, emoji: @js($event->sport->emoji), color: @js($event->sport->color) })" class="h-44 w-full"></div>
                 <div class="p-4">
                     <p class="font-semibold">{{ $event->venue->name }}</p>
@@ -138,7 +139,7 @@
                 </div>
             </div>
 
-            <div class="card card-pad">
+            <div class="card card-pad order-6">
                 <p class="text-sm font-semibold">Chame a galera</p>
                 <div class="mt-3 grid grid-cols-2 gap-2">
                     <a href="https://wa.me/?text={{ rawurlencode($inviteText.' '.route('events.show', $event)) }}" target="_blank" rel="noopener" class="btn w-full bg-[#25D366] text-white hover:brightness-95"><x-icon name="whatsapp" class="size-4"/>WhatsApp</a>

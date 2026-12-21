@@ -15,8 +15,9 @@
             @csrf
             @if($editing) @method('PUT') @endif
 
-            <div class="space-y-5">
-                <section class="card card-pad">
+            {{-- No mobile as seções viram itens do grid e seguem a ordem 01→04; no desktop, coluna à esquerda --}}
+            <div class="contents lg:block lg:space-y-5">
+                <section class="card card-pad order-1">
                     <h2 class="text-base"><span class="mono mr-1 text-accent">01</span> Modalidade</h2>
                     <div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                         @foreach($sports as $s)
@@ -30,7 +31,7 @@
                     @error('sport_id')<p class="error">{{ $message }}</p>@enderror
                 </section>
 
-                <section class="card card-pad space-y-4">
+                <section class="card card-pad order-3 space-y-4">
                     <h2 class="text-base"><span class="mono mr-1 text-accent">03</span> Quando e quem</h2>
                     <x-field label="Título" name="title"><input id="title" name="title" value="{{ old('title', $event->title) }}" required maxlength="120" placeholder="Ex.: Pelada de quinta" class="input @error('title') input-error @enderror"></x-field>
                     <div class="grid grid-cols-3 gap-3">
@@ -55,7 +56,7 @@
                     </div>
                 </section>
 
-                <section class="card card-pad space-y-4">
+                <section class="card card-pad order-4 space-y-4">
                     <h2 class="text-base"><span class="mono mr-1 text-accent">04</span> Regras e privacidade</h2>
                     <x-field label="Descrição" name="description"><textarea id="description" name="description" rows="2" maxlength="2000" class="input" placeholder="Nível da galera, o que levar, estacionamento…">{{ old('description', $event->description) }}</textarea></x-field>
                     <x-field label="Regras (uma por linha)" name="rules"><textarea id="rules" name="rules" rows="3" maxlength="3000" class="input" placeholder="Jogos de 10 min ou 2 gols&#10;Quem ganha fica&#10;Sem carrinho">{{ old('rules', $event->rules) }}</textarea></x-field>
@@ -69,7 +70,7 @@
             </div>
 
             {{-- Local --}}
-            <section class="card card-pad lg:sticky lg:top-24 lg:self-start"
+            <section class="card card-pad order-2 lg:sticky lg:top-24 lg:self-start"
                      x-data="locationPicker({ lat: @js(old('lat', $venue?->lat)), lng: @js(old('lng', $venue?->lng)), name: @js(old('venue_name', $venue?->name)), address: @js(old('venue_address', $venue?->address)), city: @js(old('venue_city', $venue?->city)),
                                              fallback: @js(['lat' => auth()->user()->lat ?? -23.5505, 'lng' => auth()->user()->lng ?? -46.6333]), searchUrl: @js(route('geo.search')), reverseUrl: @js(route('geo.reverse')) })">
                 <h2 class="text-base"><span class="mono mr-1 text-accent">02</span> Local</h2>
@@ -106,9 +107,12 @@
                 </div>
                 <input type="hidden" name="lat" :value="lat"><input type="hidden" name="lng" :value="lng">
 
-                <button class="btn-accent btn-lg mt-5 w-full" :disabled="!lat || !sport"><x-icon name="check" class="size-5"/>{{ $editing ? 'Salvar alterações' : 'Publicar partida' }}</button>
+                <button class="btn-accent btn-lg mt-5 hidden w-full lg:flex" :disabled="!lat || !sport"><x-icon name="check" class="size-5"/>{{ $editing ? 'Salvar alterações' : 'Publicar partida' }}</button>
                 <p class="mt-2 text-center text-xs text-muted" x-show="!lat">Marque o local no mapa para publicar.</p>
             </section>
+            <div class="order-5 lg:hidden">
+                <button class="btn-accent btn-lg w-full" :disabled="!sport"><x-icon name="check" class="size-5"/>{{ $editing ? 'Salvar alterações' : 'Publicar partida' }}</button>
+            </div>
         </form>
     </div>
 </x-layouts.app>

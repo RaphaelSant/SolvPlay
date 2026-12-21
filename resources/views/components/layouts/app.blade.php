@@ -35,7 +35,7 @@
         </div>
     </header>
 
-    <main @class(['pb-24 md:pb-10', 'mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8' => ! $full])>
+    <main @class(['pb-24 md:pb-10' => ! $full, 'mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8' => ! $full])>
         {{ $slot }}
     </main>
 
@@ -50,7 +50,7 @@
     @endunless
 
     {{-- Navegação inferior (mobile) --}}
-    <nav class="safe-bottom fixed inset-x-0 bottom-0 z-[1000] border-t border-line bg-white/95 backdrop-blur-md md:hidden" aria-label="Navegação principal">
+    <nav class="safe-bottom fixed inset-x-0 bottom-0 z-[1010] border-t border-line bg-white/95 backdrop-blur-md md:hidden" aria-label="Navegação principal">
         <div class="mx-auto grid max-w-md grid-cols-4 px-2 pt-1.5">
             @php
                 $nav = [

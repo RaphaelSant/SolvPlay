@@ -19,9 +19,11 @@ export default (config) => {
     async init() {
         const { L, MarkerClusterGroup } = await loadLeaflet();
         priv._L = L;
-        priv._map = L.map(this.$refs.map, { zoomControl: false, attributionControl: true }).setView([this.center.lat, this.center.lng], 13);
+        priv._map = L.map(this.$refs.map, { zoomControl: false, attributionControl: false }).setView([this.center.lat, this.center.lng], 13);
         L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(priv._map);
         L.control.zoom({ position: 'topright' }).addTo(priv._map);
+        // Crédito no topo: no mobile a lista cobre a parte de baixo do mapa
+        L.control.attribution({ position: 'topleft' }).addTo(priv._map);
 
         priv._cluster = new MarkerClusterGroup({
             showCoverageOnHover: false,
@@ -85,6 +87,24 @@ export default (config) => {
             priv._markers.set(ev.id, m);
             priv._cluster.addLayer(m);
         }
+    },
+
+    toggleSheet() {
+        this.sheet = this.sheet === 'open' ? 'peek' : 'open';
+    },
+
+    // Gesto vertical no topo da lista (mobile): para cima abre, para baixo recolhe
+    sheetTouchStart(e) {
+        priv._touch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    },
+
+    sheetTouchEnd(e) {
+        if (!priv._touch) return;
+        const dx = e.changedTouches[0].clientX - priv._touch.x;
+        const dy = e.changedTouches[0].clientY - priv._touch.y;
+        priv._touch = null;
+        if (Math.abs(dy) < 30 || Math.abs(dy) < Math.abs(dx)) return;
+        this.sheet = dy < 0 ? 'open' : 'peek';
     },
 
     select(ev, fly = true) {

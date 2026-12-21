@@ -3,11 +3,15 @@
          class="relative h-[calc(100dvh-3.5rem-4.25rem)] overflow-hidden sm:h-[calc(100dvh-4rem)] md:flex">
 
         {{-- Painel lateral (desktop) / bottom sheet (mobile) --}}
-        <aside class="absolute inset-x-0 bottom-0 z-[600] flex max-h-[78%] flex-col rounded-t-3xl bg-white shadow-(--shadow-float) transition-[height] duration-300 md:static md:z-auto md:h-full md:max-h-none md:w-[400px] md:shrink-0 md:rounded-none md:border-r md:border-line md:shadow-none"
-               :class="sheet === 'open' ? 'h-[78%]' : 'h-[12.5rem] md:h-full'">
-            <button type="button" @click="sheet = sheet === 'open' ? 'peek' : 'open'" class="mx-auto mt-2 block h-1.5 w-12 shrink-0 rounded-full bg-line md:hidden" aria-label="Expandir lista"></button>
+        <aside class="absolute inset-x-0 bottom-0 z-[1001] flex max-h-[78%] flex-col rounded-t-3xl bg-white shadow-(--shadow-float) transition-[height] duration-300 md:static md:z-auto md:h-full md:max-h-none md:w-[400px] md:shrink-0 md:rounded-none md:border-r md:border-line md:shadow-none"
+               :class="sheet === 'open' ? 'h-[78%]' : 'h-[16rem] md:h-full'">
+            {{-- Puxador: toque ou arraste para abrir/recolher a lista (mobile) --}}
+            <button type="button" @click="toggleSheet()" @touchstart.passive="sheetTouchStart($event)" @touchend="sheetTouchEnd($event)"
+                    class="flex h-7 w-full shrink-0 items-center justify-center md:hidden" :aria-label="sheet === 'open' ? 'Recolher lista' : 'Expandir lista'" :aria-expanded="sheet === 'open'">
+                <span class="h-1.5 w-12 rounded-full bg-line"></span>
+            </button>
 
-            <div class="shrink-0 px-4 pb-3 pt-3 md:pt-5">
+            <div class="shrink-0 px-4 pb-3 md:pt-5" @touchstart.passive="sheetTouchStart($event)" @touchend="sheetTouchEnd($event)">
                 <div class="flex items-center justify-between">
                     <div>
                         <h1 class="text-lg sm:text-xl">Partidas por perto</h1>
@@ -65,7 +69,7 @@
             </div>
 
             {{-- lista --}}
-            <div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 pb-6">
+            <div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 pb-6" @scroll.passive="if (sheet === 'peek' && $el.scrollTop > 8) sheet = 'open'">
                 <template x-if="loading && !events.length">
                     <div class="space-y-2.5"><template x-for="i in 4"><div class="h-24 animate-pulse rounded-2xl bg-surface"></div></template></div>
                 </template>
@@ -119,7 +123,7 @@
             </button>
 
             {{-- card da partida selecionada --}}
-            <div x-cloak x-show="selected" x-transition.opacity.scale.95 class="absolute inset-x-3 top-3 z-[550] mx-auto max-w-sm md:bottom-6 md:top-auto">
+            <div x-cloak x-show="selected" x-transition.opacity.scale.95 class="absolute inset-x-3 top-3 z-[1002] mx-auto max-w-sm md:bottom-6 md:top-auto">
                 <template x-if="selected">
                     <div class="card overflow-hidden">
                         <div class="flex items-center gap-3 p-4 text-white" :style="`background:linear-gradient(135deg, ${selected.sport.color}, #0B2D47)`">
