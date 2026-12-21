@@ -159,6 +159,96 @@ class GameService
         });
     }
 
+    /**
+     * Substituição no jogo atual (agendado ou em andamento).
+     *  - Quem entra: participante de outro time / sem time, ou avulso novo (`$guestName`).
+     *  - `$leaves`: quem saiu foi embora (sai dos times e do rodízio, `left_at`);
+     *    senão troca de time com quem entrou (ou fica sem time).
+     *  - Jogo agendado: troca a escalação. Em andamento: os dois contam no jogo e
+     *    fica registrado um lance `sub` no histórico.
+     *
+     * @return array{0: EventParticipant, 1: EventParticipant} [quem entrou, quem saiu]
+     */
+    public function substitute(Game $game, int $outId, ?int $inId, ?string $guestName, bool $leaves, ?int $userId = null): array
+    {
+        return DB::transaction(function () use ($game, $outId, $inId, $guestName, $leaves, $userId) {
+            $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($game->status, [GameStatus::Scheduled, GameStatus::Live], true)) {
+                throw new DomainRuleException('Só é possível substituir em jogo agendado ou em andamento.');
+            }
+            if (! DB::table('game_lineups')->where('game_id', $game->id)->exists()) {
+                $this->snapshotLineup($game); // jogo criado antes de existir escalação
+            }
+            $active = fn () => DB::table('game_lineups')->where('game_id', $game->id)->whereNull('subbed_out_at');
+
+            $outRow = $active()->where('participant_id', $outId)->first();
+            if (! $outRow) {
+                throw new DomainRuleException('Quem sai não está jogando este jogo.');
+            }
+            $out = EventParticipant::where('event_id', $game->event_id)->findOrFail($outId);
+            $teamOut = (int) $outRow->team_id;
+
+            if ($inId) {
+                $in = EventParticipant::where('event_id', $game->event_id)->findOrFail($inId);
+                if ($in->left_at || ! in_array($in->status->value, \App\Enums\ParticipantStatus::occupying(), true)) {
+                    throw new DomainRuleException("{$in->short_name} não está disponível.");
+                }
+                if ($active()->where('participant_id', $in->id)->exists()) {
+                    throw new DomainRuleException("{$in->short_name} já está neste jogo.");
+                }
+            } elseif ($guestName && mb_strlen(trim($guestName)) >= 2) {
+                $in = $game->event->participants()->create([
+                    'guest_name' => mb_substr(trim($guestName), 0, 80),
+                    'status' => \App\Enums\ParticipantStatus::Confirmed,
+                    'confirmed_at' => now(),
+                ]);
+            } else {
+                throw new DomainRuleException('Escolha quem entra.');
+            }
+
+            // times do evento
+            $teamIds = $game->event->teams()->pluck('id');
+            $inFrom = DB::table('team_members')->where('participant_id', $in->id)->whereIn('team_id', $teamIds)->value('team_id');
+            DB::table('team_members')->where('participant_id', $in->id)->whereIn('team_id', $teamIds)->delete();
+            DB::table('team_members')->where('participant_id', $out->id)->whereIn('team_id', $teamIds)->delete();
+            DB::table('team_members')->insert(['team_id' => $teamOut, 'participant_id' => $in->id, 'created_at' => now(), 'updated_at' => now()]);
+            if ($leaves) {
+                $out->update(['left_at' => now()]);
+            } elseif ($inFrom) {
+                DB::table('team_members')->insert(['team_id' => $inFrom, 'participant_id' => $out->id, 'created_at' => now(), 'updated_at' => now()]);
+            }
+
+            // escalação deste jogo
+            if ($game->status === GameStatus::Scheduled) {
+                DB::table('game_lineups')->where('game_id', $game->id)->whereIn('participant_id', [$out->id, $in->id])->delete();
+                DB::table('game_lineups')->insert(['game_id' => $game->id, 'team_id' => $teamOut, 'participant_id' => $in->id]);
+                if (! $leaves && $inFrom && $game->involves((int) $inFrom)) {
+                    DB::table('game_lineups')->insert(['game_id' => $game->id, 'team_id' => $inFrom, 'participant_id' => $out->id]);
+                }
+            } else {
+                DB::table('game_lineups')->where('game_id', $game->id)->where('participant_id', $out->id)->update(['subbed_out_at' => now()]);
+                // quem entra pode ter jogado antes neste jogo por outro time: reaproveita a linha
+                DB::table('game_lineups')->updateOrInsert(
+                    ['game_id' => $game->id, 'participant_id' => $in->id],
+                    ['team_id' => $teamOut, 'subbed_in_at' => now(), 'subbed_out_at' => null],
+                );
+                $game->plays()->create([
+                    'team_id' => $teamOut,
+                    'participant_id' => $in->id,
+                    'assist_participant_id' => $out->id,
+                    'type' => GameEvent::SUB,
+                    'value' => 1,
+                    'minute' => intdiv($game->elapsedSeconds(), 60),
+                    'second' => $game->elapsedSeconds(),
+                    'note' => $leaves ? 'foi embora' : null,
+                    'created_by' => $userId,
+                ]);
+            }
+
+            return [$in, $out];
+        });
+    }
+
     /** Soma a pausa em andamento ao total pausado. */
     private function closePause(Game $game): void
     {
@@ -211,6 +301,7 @@ class GameService
                 'type' => $type,
                 'value' => $value,
                 'minute' => $data['minute'] ?? ($game->started_at ? intdiv($game->elapsedSeconds(), 60) : null),
+                'second' => isset($data['minute']) ? (int) $data['minute'] * 60 : ($game->started_at ? $game->elapsedSeconds() : null),
                 'note' => $data['note'] ?? null,
                 'created_by' => $userId,
             ]);

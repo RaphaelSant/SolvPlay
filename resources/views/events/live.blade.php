@@ -31,11 +31,22 @@
                     </p>
                     <p class="mt-1 text-xs font-semibold" x-show="timeUp || clock?.paused" :class="timeUp ? 'text-red-600' : 'text-muted'" x-text="timeUp ? 'Tempo esgotado' : 'Pausado'"></p>
                 </div>
+                <div class="grid grid-cols-2 gap-3 border-t border-line px-4 py-3 text-xs" x-show="s.current.lineup">
+                    <template x-for="side in ['home', 'away']" :key="side">
+                        <ul class="space-y-0.5" :class="side === 'away' && 'text-right'">
+                            <template x-for="m in (s.current.lineup?.[side] || []).filter((m) => !m.out)" :key="m.id">
+                                <li class="truncate"><span class="mr-1 inline-block size-1.5 rounded-full align-middle" :style="`background:${s.current[side].color}`"></span><span x-text="m.name"></span></li>
+                            </template>
+                        </ul>
+                    </template>
+                </div>
                 <ul class="max-h-48 space-y-1 overflow-y-auto border-t border-line px-4 py-3 text-sm" x-show="s.current.plays.length">
                     <template x-for="p in [...s.current.plays].reverse()" :key="p.id">
                         <li class="flex items-center gap-2" :class="p.team_id === s.current.away.id && 'flex-row-reverse text-right'">
-                            <span x-text="{score:'⚽',own_goal:'🙃',highlight:'🎬',save:'🧤',card:'🟨'}[p.type]"></span>
-                            <span><b x-text="p.player || 'Sem autor'"></b><span class="text-muted" x-show="p.assist" x-text="' (assist. ' + p.assist + ')'"></span><span class="text-muted" x-show="p.type === 'own_goal'"> (contra)</span></span>
+                            <span x-text="{score:'⚽',own_goal:'🙃',highlight:'🎬',save:'🧤',card:'🟨',sub:'🔁'}[p.type]"></span>
+                            <span x-show="p.type === 'sub'"><b x-text="p.player"></b> entrou <span class="text-muted" x-text="'(saiu ' + p.assist + ')'"></span></span>
+                            <span x-show="p.type !== 'sub'"><b x-text="p.player || 'Sem autor'"></b><span class="text-muted" x-show="p.assist" x-text="' (assist. ' + p.assist + ')'"></span><span class="text-muted" x-show="p.type === 'own_goal'"> (contra)</span></span>
+                            <span class="mono text-[11px] text-muted" x-show="p.clock" x-text="p.clock"></span>
                         </li>
                     </template>
                 </ul>

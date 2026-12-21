@@ -61,6 +61,20 @@ class GameController extends Controller
         });
     }
 
+    public function substitute(Request $request, Game $game)
+    {
+        Gate::authorize('manage', $game->event);
+        $d = $request->validate([
+            'out_id' => ['required', 'integer'],
+            'in_id' => ['nullable', 'integer', 'required_without:guest_name'],
+            'guest_name' => ['nullable', 'string', 'min:2', 'max:80', 'required_without:in_id'],
+            'leaves' => ['boolean'],
+        ]);
+        [$in, $out] = $this->games->substitute($game, (int) $d['out_id'], $d['in_id'] ?? null, $d['guest_name'] ?? null, (bool) ($d['leaves'] ?? false), auth()->id());
+
+        return $this->done($game->event, "Entrou {$in->short_name}, saiu {$out->short_name}.".(($d['leaves'] ?? false) ? ' 🚑' : ''));
+    }
+
     public function play(Request $request, Game $game)
     {
         Gate::authorize('manage', $game->event);

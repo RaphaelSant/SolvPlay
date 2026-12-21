@@ -8,7 +8,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Lance de um jogo: pontuação, gol contra, destaque, defesa, cartão. */
 class GameEvent extends Model
 {
+    /** Lances que o organizador registra pelo placar. */
     public const TYPES = ['score', 'own_goal', 'highlight', 'save', 'card'];
+
+    /** Substituição (participant = quem entrou, assist_participant = quem saiu); criada só por GameService::substitute. */
+    public const SUB = 'sub';
 
     protected $guarded = ['id'];
 

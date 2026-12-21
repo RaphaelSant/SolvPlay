@@ -136,6 +136,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/partidas/{event}/proximo-jogo', [Organizer\GameController::class, 'next'])->name('games.next');
         Route::post('/jogos/{game}/iniciar', [Organizer\GameController::class, 'start'])->name('games.start');
         Route::post('/jogos/{game}/cronometro', [Organizer\GameController::class, 'timer'])->name('games.timer');
+        Route::post('/jogos/{game}/substituir', [Organizer\GameController::class, 'substitute'])->name('games.substitute');
         Route::post('/jogos/{game}/lances', [Organizer\GameController::class, 'play'])->name('games.play');
         Route::delete('/lances/{play}', [Organizer\GameController::class, 'removePlay'])->name('games.play.destroy');
         Route::post('/jogos/{game}/encerrar', [Organizer\GameController::class, 'finish'])->name('games.finish');

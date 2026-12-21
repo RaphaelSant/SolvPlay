@@ -18,6 +18,7 @@ class EventParticipant extends Model
             'status' => ParticipantStatus::class,
             'confirmed_at' => 'datetime',
             'checked_in_at' => 'datetime',
+            'left_at' => 'datetime',
         ];
     }
 

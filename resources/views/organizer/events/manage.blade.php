@@ -21,6 +21,7 @@
         'managers' => route('organizer.managers.store', $event),
         'managerDestroy' => route('organizer.managers.destroy', [$event, $ph]),
         'timer' => route('organizer.games.timer', $ph),
+        'substitute' => route('organizer.games.substitute', $ph),
     ];
     $isOwner = auth()->user()->can('own', $event);
     $scoreLabel = $event->sport->score_label;
@@ -61,6 +62,25 @@
             <div class="card px-2 py-3 text-center sm:p-5 sm:text-left"><p class="truncate text-[10px] font-medium uppercase tracking-wider text-muted sm:text-xs">Jogos</p><p class="mono mt-1 text-lg font-semibold sm:text-3xl" x-text="state.live.totals.games"></p></div>
         </div>
 
+        {{-- Barra fixa do jogo atual (visível em todas as abas) --}}
+        <template x-if="current">
+            <div class="sticky top-14 z-[900] -mx-4 border-y px-4 py-2 shadow-sm backdrop-blur-md sm:top-16 sm:mx-0 sm:rounded-2xl sm:border" :class="timeUp ? 'border-red-200 bg-red-50/95' : 'border-line bg-white/95'">
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="tab = 'games'; $nextTick(() => window.scrollTo({ top: 0, behavior: 'smooth' }))" class="flex min-w-0 flex-1 items-center gap-2 text-left">
+                        <span class="mono shrink-0 text-[11px] text-muted" x-text="'J' + current.sequence"></span>
+                        <span class="size-2.5 shrink-0 rounded-full" :style="`background:${current.home.color}`"></span>
+                        <span class="mono shrink-0 text-lg font-semibold tabular-nums" x-text="current.home.score + ' x ' + current.away.score"></span>
+                        <span class="size-2.5 shrink-0 rounded-full" :style="`background:${current.away.color}`"></span>
+                        <span class="ml-auto shrink-0 text-[11px] font-semibold" :class="current.status === 'live' ? 'text-accent' : 'text-muted'" x-text="current.status === 'live' ? (clock?.paused ? 'pausado' : (timeUp ? 'esgotado' : 'ao vivo')) : 'aguardando'"></span>
+                    </button>
+                    <span class="mono shrink-0 text-2xl font-semibold tabular-nums" x-show="current.status !== 'scheduled' || current.timer.duration" :class="timeUp ? 'animate-pulse text-red-600' : (clock?.paused ? 'text-muted' : 'text-ink')" x-text="clockText"></span>
+                    <button type="button" x-show="current.status === 'live' && !clock?.paused" @click="timerAction('pause')" :disabled="busy" class="btn-outline btn-icon shrink-0" aria-label="Pausar cronômetro"><x-icon name="pause" class="size-4"/></button>
+                    <button type="button" x-show="current.status === 'live' && clock?.paused" @click="timerAction('resume')" :disabled="busy" class="btn-primary btn-icon shrink-0" aria-label="Retomar cronômetro"><x-icon name="play" class="size-4"/></button>
+                    <button type="button" x-show="current.status === 'scheduled'" @click="tab = 'games'" class="btn-primary btn-sm shrink-0">Ver jogo</button>
+                </div>
+            </div>
+        </template>
+
         {{-- Abas --}}
         <div class="grid grid-cols-4 gap-1 rounded-2xl bg-line/50 p-1 sm:inline-flex">
             <button type="button" @click="tab = 'participants'" class="tab flex flex-col items-center gap-0.5 px-1 text-[11px] sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm" :class="tab === 'participants' && 'tab-on'"><span>👥</span><span class="sm:hidden">Lista</span><span class="hidden sm:inline">Participantes</span></button>
@@ -94,6 +114,7 @@
                                     <template x-if="p.user_url"><a :href="p.user_url" class="hover:text-primary" x-text="p.name"></a></template>
                                     <template x-if="!p.user_url"><span x-text="p.name"></span></template>
                                     <span x-show="p.guest" class="badge bg-slate-100 text-muted">avulso</span>
+                                    <span x-show="p.left" class="badge bg-red-50 text-red-700">foi embora</span>
                                 </p>
                                 <p class="flex items-center gap-2 text-xs text-muted">
                                     <span x-text="p.status_label"></span>
@@ -283,14 +304,35 @@
                                         </div>
                                     </template>
                                 </div>
+                                {{-- Escalação --}}
+                                <div class="border-t border-line px-3 py-3" :class="current.status === 'scheduled' && 'bg-primary-50/60'">
+                                    <p class="mb-2 flex items-center justify-between px-1 text-xs font-semibold"><span x-text="current.status === 'scheduled' ? 'Confira quem joga antes de iniciar' : 'Escalação'"></span><span class="font-normal text-muted">⇄ = substituir</span></p>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <template x-for="side in ['home', 'away']" :key="side">
+                                            <ul class="space-y-1">
+                                                <template x-for="m in current.lineup[side]" :key="m.id">
+                                                    <li class="flex items-center gap-1.5 rounded-lg bg-white px-2 py-1.5 text-sm ring-1 ring-line" :class="m.out && 'opacity-50'">
+                                                        <span class="size-2 shrink-0 rounded-full" :style="`background:${current[side].color}`"></span>
+                                                        <span class="mono w-5 shrink-0 text-[10px] text-muted" x-text="m.arrival_order ? '#' + m.arrival_order : ''"></span>
+                                                        <span class="min-w-0 flex-1 truncate" :class="m.out && 'line-through'" x-text="m.name"></span>
+                                                        <span x-show="m.in && !m.out" class="text-[10px] font-semibold text-emerald-600">entrou</span>
+                                                        <span x-show="m.out" class="text-xs">🔁</span>
+                                                        <button type="button" x-show="!m.out" @click="openSub(m, side)" :disabled="busy" class="-mr-1 shrink-0 rounded-md px-1 text-muted hover:bg-surface hover:text-primary" :aria-label="'Substituir ' + m.name">⇄</button>
+                                                    </li>
+                                                </template>
+                                            </ul>
+                                        </template>
+                                    </div>
+                                </div>
                                 <ul class="max-h-52 divide-y divide-line/60 overflow-y-auto border-t border-line" x-show="current.plays.length">
                                     <template x-for="pl in [...current.plays].reverse()" :key="pl.id">
                                         <li class="flex items-center gap-2 px-4 py-2 text-sm">
                                             <span x-text="playIcon(pl.type)"></span>
                                             <span class="size-2 rounded-full" :style="`background:${pl.team_id === current.home.id ? current.home.color : current.away.color}`"></span>
-                                            <span class="flex-1 truncate"><b x-text="pl.player || 'Sem autor'"></b><span class="text-muted" x-show="pl.assist" x-text="' · assist. ' + pl.assist"></span><span class="text-muted" x-show="pl.value > 1" x-text="' · ' + pl.value + ' pts'"></span><span class="text-muted" x-show="pl.note" x-text="' — ' + pl.note"></span></span>
-                                            <span class="mono text-[11px] text-muted" x-show="pl.minute !== null" x-text="pl.minute + `'`"></span>
-                                            <button type="button" @click="removePlay(pl)" class="text-muted hover:text-red-600" aria-label="Remover lance"><x-icon name="x" class="size-4"/></button>
+                                            <span class="flex-1 truncate" x-show="pl.type === 'sub'"><b x-text="pl.player"></b> entrou<span class="text-muted" x-text="' · saiu ' + pl.assist + (pl.note ? ' (' + pl.note + ')' : '')"></span></span>
+                                            <span class="flex-1 truncate" x-show="pl.type !== 'sub'"><b x-text="pl.player || 'Sem autor'"></b><span class="text-muted" x-show="pl.assist" x-text="' · assist. ' + pl.assist"></span><span class="text-muted" x-show="pl.value > 1" x-text="' · ' + pl.value + ' pts'"></span><span class="text-muted" x-show="pl.note" x-text="' — ' + pl.note"></span></span>
+                                            <span class="mono text-[11px] text-muted" x-show="pl.clock" x-text="pl.clock"></span>
+                                            <button type="button" x-show="pl.type !== 'sub'" @click="removePlay(pl)" class="text-muted hover:text-red-600" aria-label="Remover lance"><x-icon name="x" class="size-4"/></button>
                                         </li>
                                     </template>
                                 </ul>
@@ -393,6 +435,47 @@
         </section>
 
         {{-- Modal de lance --}}
+        {{-- Modal de substituição --}}
+        <div x-cloak x-show="subModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="subModal = null">
+            <div x-show="subModal" x-transition @click.outside="subModal = null" class="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                <template x-if="subModal">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg" x-text="'Substituir ' + subModal.player.name"></h3>
+                            <button type="button" @click="subModal = null" class="btn-ghost btn-icon"><x-icon name="x"/></button>
+                        </div>
+                        <p class="text-xs text-muted" x-text="'Joga no ' + current?.[subModal.side]?.name"></p>
+
+                        <p class="label mt-4">O que aconteceu?</p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button type="button" @click="subLeaves = false" class="chip justify-center" :class="!subLeaves && 'chip-on'">🔁 Saiu deste jogo</button>
+                            <button type="button" @click="subLeaves = true" class="chip justify-center" :class="subLeaves && 'chip-on'">🚑 Foi embora</button>
+                        </div>
+                        <p class="mt-1.5 text-xs text-muted" x-text="subLeaves ? 'Sai dos times e do rodízio pelo resto da partida.' : 'Troca de time com quem entrar (ou fica de fora se quem entrar não tinha time).'"></p>
+
+                        <p class="label mt-4">Quem entra?</p>
+                        <div class="max-h-60 space-y-3 overflow-y-auto">
+                            <template x-for="group in subCandidates" :key="group.label">
+                                <div>
+                                    <p class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"><span class="size-2 rounded-full" :style="`background:${group.color}`"></span><span x-text="group.label"></span></p>
+                                    <div class="grid grid-cols-2 gap-1.5">
+                                        <template x-for="p in group.players" :key="p.id">
+                                            <button type="button" @click="subIn = subIn === p.id ? '' : p.id; subGuest = ''" class="chip justify-start" :class="subIn === p.id && 'chip-on'"><span class="mono text-[10px] text-muted" x-text="p.arrival_order ? '#' + p.arrival_order : ''"></span><span class="truncate" x-text="p.name"></span></button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                            <p x-show="!subCandidates.length" class="text-sm text-muted">Ninguém disponível fora deste jogo. Adicione um avulso abaixo.</p>
+                        </div>
+                        <label class="label mt-4" for="sub-guest">Ou um avulso novo (sem conta)</label>
+                        <input id="sub-guest" x-model="subGuest" @input="subGuest && (subIn = '')" maxlength="80" placeholder="Nome de quem chegou" class="input">
+
+                        <button type="button" @click="saveSub()" :disabled="busy || (!subIn && subGuest.trim().length < 2)" class="btn-accent btn-lg sticky bottom-0 mt-5 w-full">Confirmar substituição</button>
+                    </div>
+                </template>
+            </div>
+        </div>
+
         <div x-cloak x-show="scoreModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="scoreModal = null">
             <div x-show="scoreModal" x-transition @click.outside="scoreModal = null" class="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
                 <template x-if="scoreModal">
@@ -401,6 +484,7 @@
                             <h3 class="text-lg" x-text="{ score: '{{ ucfirst($scoreLabel) }} para ' + teamById(scoreModal.teamId)?.name, own_goal: 'Gol contra (a favor de ' + teamById(scoreModal.teamId)?.name + ')', save: 'Defesa', highlight: 'Lance de destaque', card: 'Cartão' }[scoreModal.type]"></h3>
                             <button type="button" @click="scoreModal = null" class="btn-ghost btn-icon"><x-icon name="x"/></button>
                         </div>
+                        <p class="mono mt-1 flex items-center gap-1.5 text-sm tabular-nums" x-show="current?.id === scoreModal.game.id && current.status === 'live'" :class="timeUp ? 'text-red-600' : 'text-muted'"><x-icon name="clock" class="size-4"/><span x-text="clockText"></span><span x-show="clock?.paused">(pausado)</span></p>
                         <p class="label mt-4" x-text="scoreModal.type === 'own_goal' ? 'Quem fez contra?' : 'Quem?'"></p>
                         <div class="grid grid-cols-2 gap-1.5">
                             <template x-for="m in membersOf(authorTeam())" :key="m.id">

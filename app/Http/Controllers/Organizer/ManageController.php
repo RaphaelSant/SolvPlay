@@ -67,6 +67,7 @@ class ManageController extends Controller
                 'checked_in' => (bool) $p->checked_in_at, 'arrival_order' => $p->arrival_order,
                 'checked_in_at' => $p->checked_in_at?->format('H:i'), 'rating' => $p->rating,
                 'team_id' => $teamOf[$p->id] ?? null,
+                'left' => (bool) $p->left_at,
             ])->values(),
             'teams' => $event->teams()->with('members')->get()->map(fn ($t) => [
                 'id' => $t->id, 'name' => $t->name, 'color' => $t->color,

@@ -47,7 +47,20 @@ class EventController extends Controller
         $s = $stats->eventStats($event);
         $current = $s['games']->first(fn ($g) => $g->status->value === 'live')
             ?? $s['games']->first(fn ($g) => $g->status->value === 'scheduled');
-        $names = collect($s['players'])->pluck('short_name', 'id');
+        $participants = $event->participants()->with('user:id,name')->get()->keyBy('id');
+        $names = $participants->map(fn ($p) => $p->short_name);
+        $lineupRows = \Illuminate\Support\Facades\DB::table('game_lineups')->whereIn('game_id', $s['games']->pluck('id'))->orderBy('id')->get()->groupBy('game_id');
+        $teamMembers = $event->teams->mapWithKeys(fn ($t) => [$t->id => $t->members->pluck('id')->all()]);
+        $clock = fn ($p) => $p->second !== null ? sprintf('%02d:%02d', intdiv($p->second, 60), $p->second % 60) : ($p->minute !== null ? $p->minute."'" : null);
+        $lineup = function ($g, int $teamId) use ($lineupRows, $teamMembers, $participants) {
+            $rows = $lineupRows->get($g->id);
+            $list = $rows
+                ? $rows->where('team_id', $teamId)->map(fn ($r) => ['id' => $r->participant_id, 'out' => (bool) $r->subbed_out_at, 'in' => (bool) $r->subbed_in_at])
+                : collect($teamMembers[$teamId] ?? [])->map(fn ($id) => ['id' => $id, 'out' => false, 'in' => false]);
+
+            return $list->map(fn ($r) => $r + ['name' => $participants[$r['id']]->short_name ?? '?', 'arrival_order' => $participants[$r['id']]->arrival_order ?? null])
+                ->sortBy([['out', 'asc'], ['arrival_order', 'asc']])->values();
+        };
 
         $mapGame = fn ($g) => [
             'id' => $g->id, 'sequence' => $g->sequence, 'round_id' => $g->round_id, 'status' => $g->status->value,
@@ -59,7 +72,9 @@ class EventController extends Controller
             'plays' => $g->plays->map(fn ($p) => [
                 'id' => $p->id, 'type' => $p->type, 'team_id' => $p->team_id, 'value' => $p->value, 'minute' => $p->minute,
                 'player' => $names[$p->participant_id] ?? null, 'assist' => $names[$p->assist_participant_id] ?? null, 'note' => $p->note,
+                'clock' => $clock($p),
             ])->values(),
+            'lineup' => ['home' => $lineup($g, $g->home_team_id), 'away' => $lineup($g, $g->away_team_id)],
         ];
 
         return [

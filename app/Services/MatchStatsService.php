@@ -72,6 +72,24 @@ class MatchStatsService
                     'saves' => 0, 'cards' => 0, 'best_streak' => 0, 'streak' => 0, 'games_without_score' => 0];
             }
         }
+        // quem jogou mas saiu dos times (foi embora / substituído sem time) continua nos números
+        $lastTeam = [];
+        foreach ($finished->sortBy('sequence') as $g) {
+            foreach ($lineups[$g->id] ?? [] as $pid => $tid) {
+                $lastTeam[$pid] = $tid;
+            }
+        }
+        $missing = array_diff(array_keys($lastTeam), array_keys($players));
+        if ($missing) {
+            foreach (EventParticipant::with('user')->whereIn('id', $missing)->get() as $m) {
+                $t = $event->teams->firstWhere('id', $lastTeam[$m->id]);
+                $players[$m->id] = ['id' => $m->id, 'user_id' => $m->user_id, 'name' => $m->display_name,
+                    'short_name' => $m->short_name, 'team_id' => $t?->id, 'team' => $t?->name ?? '—', 'color' => $t?->color ?? '#94A3B8',
+                    'arrival_order' => $m->arrival_order, 'games' => 0, 'wins' => 0, 'draws' => 0, 'losses' => 0,
+                    'scores' => 0, 'score_events' => 0, 'assists' => 0, 'own_goals' => 0, 'highlights' => 0,
+                    'saves' => 0, 'cards' => 0, 'best_streak' => 0, 'streak' => 0, 'games_without_score' => 0];
+            }
+        }
         foreach ($finished as $g) {
             $scoredInGame = [];
             foreach ($g->plays as $pl) {

@@ -31,7 +31,7 @@ class TeamBuilderService
     /** Participantes elegíveis: com check-in; se ninguém fez check-in, todos confirmados/aprovados. */
     public function eligible(Event $event): Collection
     {
-        $all = $event->participants()->with('user')->whereIn('status', PS::occupying())->get();
+        $all = $event->participants()->with('user')->whereIn('status', PS::occupying())->whereNull('left_at')->get();
         $checked = $all->filter(fn ($p) => $p->checked_in_at)->sortBy('arrival_order')->values();
 
         return $checked->isNotEmpty() ? $checked : $all->sortBy('created_at')->values();

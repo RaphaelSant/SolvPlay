@@ -19,6 +19,10 @@ export default (config) => ({
     roundHome: '',
     roundAway: '',
     scoreModal: null, // { game, teamId, type }
+    subModal: null, // { player, side }
+    subIn: '',
+    subGuest: '',
+    subLeaves: false,
     scorer: '',
     assist: '',
     playNote: '',
@@ -56,7 +60,7 @@ export default (config) => ({
     },
 
     async refresh() {
-        if (this.busy || this.scoreModal) return;
+        if (this.busy || this.scoreModal || this.subModal) return;
         this.setState(await api(this.urls.state));
     },
 
@@ -217,6 +221,40 @@ export default (config) => ({
         this.act(this.url('timer', this.current.id), { action });
     },
 
+    // ---- Substituição -----------------------------------------------------
+    openSub(player, side) {
+        this.subModal = { player, side };
+        this.subIn = '';
+        this.subGuest = '';
+        this.subLeaves = false;
+    },
+    /** Quem pode entrar: fora deste jogo, agrupado por time (e sem time). */
+    get subCandidates() {
+        const g = this.current;
+        if (!g) return [];
+        const inGame = new Set([...g.lineup.home, ...g.lineup.away].filter((m) => !m.out).map((m) => m.id));
+        const available = this.state.participants.filter(
+            (p) => ['approved', 'confirmed'].includes(p.status) && !p.left && !inGame.has(p.id),
+        );
+        const groups = this.state.teams
+            .map((t) => ({ label: t.name, color: t.color, players: available.filter((p) => p.team_id === t.id) }))
+            .filter((grp) => grp.players.length);
+        const free = available.filter((p) => !p.team_id);
+        if (free.length) groups.push({ label: 'Sem time', color: '#94A3B8', players: free });
+
+        return groups.map((grp) => ({ ...grp, players: grp.players.map((p) => ({ id: p.id, name: p.short, arrival_order: p.arrival_order })) }));
+    },
+    async saveSub() {
+        const m = this.subModal;
+        const res = await this.act(this.url('substitute', this.current.id), {
+            out_id: m.player.id,
+            in_id: this.subIn || null,
+            guest_name: this.subIn ? null : this.subGuest.trim() || null,
+            leaves: this.subLeaves,
+        });
+        if (res) this.subModal = null;
+    },
+
     startGame(g) {
         unlockAudio();
         this.act(this.url('start', g.id));
@@ -240,6 +278,6 @@ export default (config) => ({
         if (confirm('Finalizar o evento e gerar o relatório? Jogos em andamento serão encerrados com o placar atual.')) this.act(this.urls.finishEvent);
     },
     playIcon(type) {
-        return { score: '⚽', own_goal: '🙃', highlight: '🎬', save: '🧤', card: '🟨' }[type] || '•';
+        return { score: '⚽', own_goal: '🙃', highlight: '🎬', save: '🧤', card: '🟨', sub: '🔁' }[type] || '•';
     },
 });
