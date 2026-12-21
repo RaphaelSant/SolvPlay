@@ -87,6 +87,11 @@ class GameController extends Controller
         Gate::authorize('manage', $game->event);
         $g = $this->games->finish($game)->load(['homeTeam', 'awayTeam', 'winnerTeam']);
         $msg = $g->result === 'draw' ? "Empate em {$g->home_score} x {$g->away_score}." : "Vitória do {$g->winnerTeam->name}! ({$g->home_score} x {$g->away_score})";
+        if ($g->rotation) {
+            $names = \App\Models\EventParticipant::whereIn('id', array_column($g->rotation, 'participant_id'))->get()->map->short_name->join(', ');
+            $to = \App\Models\Team::whereIn('id', array_unique(array_column($g->rotation, 'to')))->pluck('name')->join(' e ');
+            $msg .= " {$names} completaram o {$to}.";
+        }
 
         return $this->done($game->event, $msg);
     }

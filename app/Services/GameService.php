@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\EventStatus;
 use App\Enums\GameStatus;
+use App\Enums\TeamMode;
 use App\Exceptions\DomainRuleException;
 use App\Models\Event;
 use App\Models\EventParticipant;
@@ -81,6 +82,9 @@ class GameService
                 throw new DomainRuleException('Finalize o jogo em andamento antes de chamar o próximo.');
             }
             $queue = $this->waitingQueue($event);
+            if (count($queue) < 2) {
+                throw new DomainRuleException('São necessários pelo menos 2 times com jogadores.');
+            }
 
             if (! $last) {
                 [$h, $a] = [$queue[0], $queue[1]];
@@ -90,6 +94,9 @@ class GameService
             } else {
                 $h = $last->winner_team_id;
                 $a = collect($queue)->first(fn ($id) => $id !== $h && $id !== $last->loserTeamId()) ?? $last->loserTeamId();
+                if (! in_array($a, $queue, true)) {
+                    $a = collect($queue)->first(fn ($id) => $id !== $h);
+                }
             }
 
             $round = $event->rounds()->where('status', 'open')->reorder('number', 'desc')->first()
@@ -104,7 +111,8 @@ class GameService
     /** Times ordenados por quem jogou há mais tempo (ou nunca jogou). */
     public function waitingQueue(Event $event): array
     {
-        $teams = $event->teams()->pluck('id')->all();
+        // times esvaziados pelo rodízio da pelada não entram na fila
+        $teams = $event->teams()->whereHas('members')->pluck('id')->all();
         $lastPlayed = [];
         foreach ($event->games()->get(['id', 'sequence', 'home_team_id', 'away_team_id']) as $g) {
             $lastPlayed[$g->home_team_id] = $g->sequence;
@@ -205,6 +213,10 @@ class GameService
                 'finished_at' => now(),
             ])->save();
 
+            if ($game->event->team_mode === TeamMode::Pelada && $game->rotation === null) {
+                $game->update(['rotation' => $this->rotatePelada($game)]);
+            }
+
             $round = $game->round;
             if (! $round->games()->where('status', '!=', GameStatus::Finished->value)->exists()) {
                 $round->update(['status' => 'closed']);
@@ -219,8 +231,18 @@ class GameService
         if ($game->event->status === EventStatus::Finished) {
             throw new DomainRuleException('O evento já foi finalizado.');
         }
-        $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'finished_at' => null]);
-        $game->round->update(['status' => 'open']);
+        DB::transaction(function () use ($game) {
+            if ($game->rotation) {
+                if ($game->event->games()->where('sequence', '>', $game->sequence)->exists()) {
+                    throw new DomainRuleException('Os times já mudaram depois deste jogo. Só é possível reabrir o último jogo.');
+                }
+                foreach ($game->rotation as $m) {
+                    $this->moveMember($m['participant_id'], $m['to'], $m['from']);
+                }
+            }
+            $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'finished_at' => null, 'rotation' => null]);
+            $game->round->update(['status' => 'open']);
+        });
 
         return $game;
     }
@@ -263,13 +285,68 @@ class GameService
 
     private function newGame(Event $event, Round $round, int $home, int $away): Game
     {
-        return $event->games()->create([
+        $game = $event->games()->create([
             'round_id' => $round->id,
             'sequence' => (int) Game::where('event_id', $event->id)->max('sequence') + 1,
             'home_team_id' => $home,
             'away_team_id' => $away,
             'status' => GameStatus::Scheduled,
         ]);
+        $this->snapshotLineup($game);
+
+        return $game;
+    }
+
+    /** Guarda quem está em cada time no momento do jogo (o elenco muda no modo pelada). */
+    private function snapshotLineup(Game $game): void
+    {
+        $rows = DB::table('team_members')->whereIn('team_id', [$game->home_team_id, $game->away_team_id])
+            ->get(['team_id', 'participant_id'])
+            ->map(fn ($r) => ['game_id' => $game->id, 'team_id' => $r->team_id, 'participant_id' => $r->participant_id])
+            ->all();
+        DB::table('game_lineups')->where('game_id', $game->id)->delete();
+        DB::table('game_lineups')->insert($rows);
+    }
+
+    /**
+     * Pelada: os primeiros (por ordem de chegada) do time que perdeu completam os times
+     * incompletos que estão esperando, começando pelo próximo da fila. Em empate, os dois
+     * times saem e os jogadores deles são considerados juntos, por ordem de chegada.
+     *
+     * @return array<int, array{participant_id: int, from: int, to: int}> trocas aplicadas
+     */
+    private function rotatePelada(Game $game): array
+    {
+        $event = $game->event;
+        $size = max(1, (int) $event->players_per_team);
+        $leaving = $game->result === 'draw' ? [$game->home_team_id, $game->away_team_id] : [$game->loserTeamId()];
+
+        $pool = DB::table('team_members')
+            ->join('event_participants', 'event_participants.id', '=', 'team_members.participant_id')
+            ->whereIn('team_members.team_id', $leaving)
+            ->orderByRaw('event_participants.arrival_order is null, event_participants.arrival_order')
+            ->orderBy('event_participants.id')
+            ->get(['team_members.participant_id', 'team_members.team_id'])
+            ->all();
+
+        $moves = [];
+        $waiting = array_diff($this->waitingQueue($event), [$game->home_team_id, $game->away_team_id]);
+        foreach ($waiting as $teamId) {
+            $need = $size - DB::table('team_members')->where('team_id', $teamId)->count();
+            while ($need-- > 0 && $pool) {
+                $p = array_shift($pool);
+                $this->moveMember($p->participant_id, $p->team_id, $teamId);
+                $moves[] = ['participant_id' => $p->participant_id, 'from' => $p->team_id, 'to' => $teamId];
+            }
+        }
+
+        return $moves;
+    }
+
+    private function moveMember(int $participantId, int $from, int $to): void
+    {
+        DB::table('team_members')->where('participant_id', $participantId)->where('team_id', $from)
+            ->update(['team_id' => $to, 'updated_at' => now()]);
     }
 
     private function assertPlayable(Event $event): void

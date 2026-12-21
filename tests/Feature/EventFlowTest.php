@@ -102,6 +102,52 @@ class EventFlowTest extends TestCase
         $this->assertSame([3, 3, 3], $teams->map(fn ($t) => $t->members->count())->all());
     }
 
+    public function test_pelada_loser_completes_incomplete_team_and_reopen_reverts(): void
+    {
+        $event = $this->makeEvent(null, ['players_per_team' => 5]);
+        $ps = $this->addPlayers($event, 12);
+        $svc = app(ParticipationService::class);
+        $ps->each(fn ($p) => $svc->checkIn($p));
+
+        $teams = app(TeamBuilderService::class)->build($event, TeamMode::Pelada);
+        $orders = $teams->map(fn ($t) => $t->members->pluck('arrival_order')->all())->all();
+        $this->assertSame([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12]], $orders);
+        [$a, $b, $c] = $teams->all();
+        $this->actingAs($event->organizer)->get(route('organizer.events.manage', $event))
+            ->assertOk()->assertSee('Quem perde completa o time incompleto.');
+
+        $games = app(GameService::class);
+        $games->lockTeams($event, true);
+        $g1 = $games->nextWinnerStays($event->fresh());
+        $this->assertSame([$a->id, $b->id], [$g1->home_team_id, $g1->away_team_id]);
+        $games->addPlay($g1, ['type' => 'score', 'team_id' => $a->id]);
+        $g1 = $games->finish($g1->fresh());
+
+        // os 3 primeiros do time B (6º, 7º, 8º) completam o time C
+        $this->assertSame([6, 7, 8, 11, 12], $c->fresh()->members->pluck('arrival_order')->sort()->values()->all());
+        $this->assertSame([9, 10], $b->fresh()->members->pluck('arrival_order')->all());
+        $this->assertCount(3, $g1->rotation);
+
+        $g2 = $games->nextWinnerStays($event->fresh());
+        $this->assertSame([$a->id, $c->id], [$g2->home_team_id, $g2->away_team_id]);
+
+        // estatística do jogo 1 conta o 6º como derrota pelo time B, mesmo estando hoje no C
+        $sixth = $ps->first(fn ($p) => $p->fresh()->arrival_order === 6);
+        $stats = app(\App\Services\MatchStatsService::class)->eventStats($event->fresh());
+        $this->assertSame(1, $stats['players'][$sixth->id]['losses']);
+
+        // jogo 1 não reabre com jogo seguinte criado; removido o seguinte, reabrir desfaz o rodízio
+        try {
+            $games->reopen($g1->fresh());
+            $this->fail('Deveria bloquear');
+        } catch (\App\Exceptions\DomainRuleException) {
+        }
+        $games->deleteGame($g2);
+        $games->reopen($g1->fresh());
+        $this->assertSame([6, 7, 8, 9, 10], $b->fresh()->members->pluck('arrival_order')->all());
+        $this->assertSame([11, 12], $c->fresh()->members->pluck('arrival_order')->all());
+    }
+
     public function test_full_match_generates_stats_and_report(): void
     {
         $event = $this->makeEvent();

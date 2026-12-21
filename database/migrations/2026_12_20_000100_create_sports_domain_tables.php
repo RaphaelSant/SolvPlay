@@ -52,7 +52,7 @@ return new class extends Migration
             $table->string('visibility', 10)->default('public');   // public | private
             $table->boolean('auto_approve')->default(true);
             $table->string('status', 20)->default('open')->index(); // open | full | in_progress | finished | cancelled
-            $table->string('team_mode', 20)->nullable();            // arrival | random | balanced
+            $table->string('team_mode', 20)->nullable();            // arrival | random | balanced | pelada
             $table->boolean('teams_locked')->default(false);
             $table->string('share_token', 40)->unique();
             $table->decimal('lat', 10, 7);  // denormalizado do venue para busca geográfica

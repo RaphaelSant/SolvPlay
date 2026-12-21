@@ -35,7 +35,9 @@ class TeamController extends Controller
         }
         $teams = $this->builder->build($event, $mode, $data['teams'] ?? null);
 
-        return $this->done($event, $teams->count().' times montados por '.mb_strtolower($mode->label()).'.');
+        $how = $mode === TeamMode::Pelada ? 'no modo pelada' : 'por '.mb_strtolower($mode->label());
+
+        return $this->done($event, $teams->count()." times montados {$how}.");
     }
 
     public function move(Request $request, Event $event)

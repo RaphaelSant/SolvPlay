@@ -132,7 +132,10 @@
                 <div class="flex flex-wrap items-end gap-3">
                     <div class="w-full min-w-0 lg:w-auto lg:flex-1">
                         <p class="label">Como dividir os times?</p>
-                        <div class="grid gap-2 sm:grid-cols-3">
+                        <div class="grid grid-cols-2 gap-2 xl:grid-cols-4">
+                            <label class="cursor-pointer rounded-2xl border-2 p-3 transition" :class="buildMode === 'pelada' ? 'border-primary bg-primary-50' : 'border-line'">
+                                <input type="radio" value="pelada" x-model="buildMode" class="sr-only"><span class="flex items-center gap-2 text-sm font-semibold"><x-icon name="refresh" class="size-4 text-primary"/>Pelada</span><span class="mt-0.5 block text-xs text-muted">Times de <span x-text="state.event.players_per_team"></span> por chegada. Quem perde completa o time incompleto.</span>
+                            </label>
                             <label class="cursor-pointer rounded-2xl border-2 p-3 transition" :class="buildMode === 'arrival' ? 'border-primary bg-primary-50' : 'border-line'">
                                 <input type="radio" value="arrival" x-model="buildMode" class="sr-only"><span class="flex items-center gap-2 text-sm font-semibold"><x-icon name="sort" class="size-4 text-primary"/>Ordem de chegada</span><span class="mt-0.5 block text-xs text-muted">Alterna 1º→A, 2º→B, 3º→C…</span>
                             </label>
@@ -144,7 +147,7 @@
                             </label>
                         </div>
                     </div>
-                    <div class="w-24 shrink-0 sm:w-28">
+                    <div class="w-24 shrink-0 sm:w-28" x-show="buildMode !== 'pelada'">
                         <label class="label" for="nteams">Nº de times</label>
                         <input id="nteams" type="number" min="2" max="8" x-model.number="buildTeams" class="input mono">
                     </div>
@@ -281,6 +284,7 @@
                             <p class="text-sm font-semibold">Próximo jogo</p>
                             <button type="button" @click="nextGame()" :disabled="busy || current?.status === 'live'" class="btn-accent w-full"><x-icon name="refresh" class="size-4"/>Quem ganha fica</button>
                             <p class="text-xs text-muted">Vencedor permanece e enfrenta quem está esperando há mais tempo. Empate: saem os dois.</p>
+                            <p class="rounded-xl bg-primary-50 px-3 py-2 text-xs text-primary" x-show="state.event.team_mode === 'pelada'">Modo pelada: ao encerrar o jogo, os primeiros a chegar do time que perdeu completam o time incompleto da fila.</p>
                             <p class="text-xs text-muted" x-show="state.queue.length">Fila: <template x-for="(id, i) in state.queue" :key="id"><span><span x-show="i">, </span><b x-text="teamById(id)?.name"></b></span></template></p>
                             <hr class="border-line">
                             <p class="text-sm font-semibold">Ou crie uma rodada</p>

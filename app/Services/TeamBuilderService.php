@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\DB;
  *  - Random:   embaralha (Fisher-Yates com random_int, criptograficamente seguro) e alterna.
  *  - Balanced: ordena por nível (rating + aproveitamento histórico) e distribui em "serpentina"
  *              (A,B,C,C,B,A...) para equilibrar a força dos times.
+ *  - Pelada:   blocos pela ordem de chegada (1º ao Nº = time 1, e assim por diante); o último
+ *              time pode ficar incompleto. Ao fim de cada jogo, os primeiros do time que perdeu
+ *              completam o time incompleto (ver GameService::rotatePelada).
  */
 class TeamBuilderService
 {
@@ -61,6 +64,7 @@ class TeamBuilderService
             TeamMode::Arrival => $this->alternate($players->sortBy('arrival_order')->values(), $teamCount),
             TeamMode::Random => $this->alternate($this->shuffle($players), $teamCount),
             TeamMode::Balanced => $this->snake($this->rankByStrength($event, $players), $teamCount),
+            TeamMode::Pelada => $this->blocks($players->sortBy('arrival_order')->values(), (int) $event->players_per_team),
         };
 
         return DB::transaction(function () use ($event, $mode, $buckets) {
@@ -106,6 +110,24 @@ class TeamBuilderService
         }
 
         return $buckets;
+    }
+
+    /**
+     * Fatia em blocos de `players_per_team`. Com poucos jogadores divide ao meio; com muitos,
+     * aumenta o bloco para não passar do número de cores disponíveis.
+     *
+     * @return array<int, Collection>
+     */
+    private function blocks(Collection $players, int $size): array
+    {
+        $n = $players->count();
+        $size = max(1, $size);
+        if ($n <= $size) {
+            $size = (int) ceil($n / 2);
+        }
+        $size = max($size, (int) ceil($n / count(self::PALETTE)));
+
+        return $players->values()->chunk($size)->map(fn ($c) => $c->values())->values()->all();
     }
 
     /** @return array<int, Collection> */

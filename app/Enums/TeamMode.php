@@ -7,6 +7,7 @@ enum TeamMode: string
     case Arrival = 'arrival';
     case Random = 'random';
     case Balanced = 'balanced';
+    case Pelada = 'pelada';
 
     public function label(): string
     {
@@ -14,6 +15,7 @@ enum TeamMode: string
             self::Arrival => 'Ordem de chegada',
             self::Random => 'Sorteio aleatório',
             self::Balanced => 'Sorteio equilibrado',
+            self::Pelada => 'Pelada (perdedor completa)',
         };
     }
 }

@@ -17,6 +17,7 @@ class Game extends Model
             'status' => GameStatus::class,
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'rotation' => 'array',
         ];
     }
 

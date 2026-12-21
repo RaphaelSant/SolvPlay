@@ -20,6 +20,11 @@ class MatchStatsService
         $event->loadMissing(['teams.members.user', 'sport']);
         $games = $event->games()->with(['plays', 'homeTeam', 'awayTeam'])->get();
         $finished = $games->where('status', GameStatus::Finished);
+        // escalação de cada jogo [game_id => [participant_id => team_id]]; jogos antigos sem escalação usam o time atual
+        $lineups = [];
+        foreach (DB::table('game_lineups')->whereIn('game_id', $finished->pluck('id'))->get() as $row) {
+            $lineups[$row->game_id][$row->participant_id] = $row->team_id;
+        }
 
         // ---- Times ---------------------------------------------------------
         $teams = [];
@@ -90,7 +95,8 @@ class MatchStatsService
                 }
             }
             foreach ($players as $pid => &$p) {
-                if (! $g->involves($p['team_id'])) {
+                $tid = isset($lineups[$g->id]) ? (int) ($lineups[$g->id][$pid] ?? 0) : $p['team_id'];
+                if (! $tid || ! $g->involves($tid)) {
                     continue;
                 }
                 $p['games']++;
@@ -100,7 +106,7 @@ class MatchStatsService
                 if ($g->result === 'draw') {
                     $p['draws']++;
                     $p['streak'] = 0;
-                } elseif ($g->winner_team_id === $p['team_id']) {
+                } elseif ($g->winner_team_id === $tid) {
                     $p['wins']++;
                     $p['streak']++;
                     $p['best_streak'] = max($p['best_streak'], $p['streak']);
@@ -143,11 +149,20 @@ class MatchStatsService
             $participantIds = EventParticipant::where('user_id', $user->id)->pluck('id');
             $teamIds = DB::table('team_members')->whereIn('participant_id', $participantIds)->pluck('team_id');
 
-            $games = DB::table('games')->where('status', GameStatus::Finished->value)
+            // jogos com escalação registrada: conta pelo time em que o jogador estava naquele jogo
+            $lined = DB::table('games')->join('game_lineups', 'game_lineups.game_id', '=', 'games.id')
+                ->where('games.status', GameStatus::Finished->value)
+                ->whereIn('game_lineups.participant_id', $participantIds)
+                ->get(['games.result', 'games.winner_team_id', 'game_lineups.team_id']);
+
+            // jogos antigos, sem escalação: conta pelo time atual
+            $legacy = DB::table('games')->where('status', GameStatus::Finished->value)
+                ->whereNotExists(fn ($q) => $q->from('game_lineups')->whereColumn('game_lineups.game_id', 'games.id'))
                 ->where(fn ($q) => $q->whereIn('home_team_id', $teamIds)->orWhereIn('away_team_id', $teamIds));
-            $total = (clone $games)->count();
-            $wins = (clone $games)->whereIn('winner_team_id', $teamIds)->count();
-            $draws = (clone $games)->where('result', 'draw')->count();
+
+            $total = $lined->count() + (clone $legacy)->count();
+            $wins = $lined->filter(fn ($g) => $g->winner_team_id && (int) $g->winner_team_id === (int) $g->team_id)->count() + (clone $legacy)->whereIn('winner_team_id', $teamIds)->count();
+            $draws = $lined->where('result', 'draw')->count() + (clone $legacy)->where('result', 'draw')->count();
 
             $plays = DB::table('game_events')->join('games', 'games.id', '=', 'game_events.game_id')
                 ->where('games.status', GameStatus::Finished->value);
