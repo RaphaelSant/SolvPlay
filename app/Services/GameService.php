@@ -29,6 +29,10 @@ class GameService
             throw new DomainRuleException('Não é possível reabrir os times depois que os jogos começaram.');
         }
         $event->update(['teams_locked' => $locked]);
+        if (! $locked) {
+            // com os times abertos, quem estava na fila vai para "Sem time" (arrastar)
+            $event->participants()->whereNotNull('queued_at')->update(['queued_at' => null]);
+        }
     }
 
     /**
@@ -112,13 +116,16 @@ class GameService
     public function waitingQueue(Event $event): array
     {
         // times esvaziados pelo rodízio da pelada não entram na fila
-        $teams = $event->teams()->whereHas('members')->pluck('id')->all();
+        // times criados depois do fechamento (atrasados) entram depois do jogo em que nasceram
+        $after = $event->teams()->whereHas('members')->pluck('queued_after', 'id')->all();
+        $teams = array_keys($after);
         $lastPlayed = [];
         foreach ($event->games()->get(['id', 'sequence', 'home_team_id', 'away_team_id']) as $g) {
             $lastPlayed[$g->home_team_id] = $g->sequence;
             $lastPlayed[$g->away_team_id] = $g->sequence;
         }
-        usort($teams, fn ($a, $b) => ($lastPlayed[$a] ?? 0) <=> ($lastPlayed[$b] ?? 0) ?: $a <=> $b);
+        $key = fn ($id) => $lastPlayed[$id] ?? (isset($after[$id]) ? $after[$id] + 0.5 : 0);
+        usort($teams, fn ($a, $b) => $key($a) <=> $key($b) ?: $a <=> $b);
 
         return $teams;
     }
@@ -212,6 +219,7 @@ class GameService
             DB::table('team_members')->where('participant_id', $in->id)->whereIn('team_id', $teamIds)->delete();
             DB::table('team_members')->where('participant_id', $out->id)->whereIn('team_id', $teamIds)->delete();
             DB::table('team_members')->insert(['team_id' => $teamOut, 'participant_id' => $in->id, 'created_at' => now(), 'updated_at' => now()]);
+            $in->update(['queued_at' => null]);
             if ($leaves) {
                 $out->update(['left_at' => now()]);
             } elseif ($inFrom) {
@@ -361,8 +369,16 @@ class GameService
                 if ($game->event->games()->where('sequence', '>', $game->sequence)->exists()) {
                     throw new DomainRuleException('Os times já mudaram depois deste jogo. Só é possível reabrir o último jogo.');
                 }
-                foreach ($game->rotation as $m) {
-                    $this->moveMember($m['participant_id'], $m['to'], $m['from']);
+                foreach (array_reverse($game->rotation) as $m) {
+                    if (isset($m['created_team'])) {
+                        Team::whereKey($m['created_team'])->whereDoesntHave('members')->delete();
+                    } elseif ($m['from'] === null) {
+                        // atrasado volta para a fila de espera
+                        DB::table('team_members')->where('participant_id', $m['participant_id'])->where('team_id', $m['to'])->delete();
+                        EventParticipant::whereKey($m['participant_id'])->update(['queued_at' => $m['queued_at'] ?? now()]);
+                    } else {
+                        $this->moveMember($m['participant_id'], $m['to'], $m['from']);
+                    }
                 }
             }
             $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'finished_at' => null, 'rotation' => null, 'paused_at' => null]);
@@ -437,7 +453,8 @@ class GameService
     /**
      * Pelada: os primeiros (por ordem de chegada) do time que perdeu completam os times
      * incompletos que estão esperando, começando pelo próximo da fila. Em empate, os dois
-     * times saem e os jogadores deles são considerados juntos, por ordem de chegada.
+     * times saem e os jogadores deles são considerados juntos, por ordem de chegada. Atrasados
+     * na fila de espera (queued_at) vêm depois de quem perdeu.
      *
      * @return array<int, array{participant_id: int, from: int, to: int}> trocas aplicadas
      */
@@ -455,18 +472,144 @@ class GameService
             ->get(['team_members.participant_id', 'team_members.team_id'])
             ->all();
 
+        // depois do time que perdeu, os atrasados que estão na fila de espera (sem time)
+        $queued = $event->participants()->whereNotNull('queued_at')->whereNull('left_at')
+            ->orderBy('queued_at')->orderByRaw('arrival_order is null, arrival_order')->orderBy('id')
+            ->get(['id', 'queued_at'])
+            ->map(fn ($q) => (object) ['participant_id' => $q->id, 'team_id' => null, 'queued_at' => $q->queued_at->toDateTimeString()])
+            ->all();
+        $pool = array_merge($pool, $queued);
+
         $moves = [];
         $waiting = array_diff($this->waitingQueue($event), [$game->home_team_id, $game->away_team_id]);
         foreach ($waiting as $teamId) {
             $need = $size - DB::table('team_members')->where('team_id', $teamId)->count();
             while ($need-- > 0 && $pool) {
-                $p = array_shift($pool);
-                $this->moveMember($p->participant_id, $p->team_id, $teamId);
-                $moves[] = ['participant_id' => $p->participant_id, 'from' => $p->team_id, 'to' => $teamId];
+                $moves[] = $this->pullFromPool(array_shift($pool), $teamId);
+            }
+        }
+
+        // atrasados que sobraram vão para o fim da lista: completam quem perdeu (que agora é o
+        // último da fila) e, se ainda sobrar um time inteiro, abrem um time novo no fim da fila
+        $left = array_values(array_filter($pool, fn ($p) => $p->team_id === null));
+        foreach ($leaving as $teamId) {
+            $count = DB::table('team_members')->where('team_id', $teamId)->count();
+            $need = $count ? $size - $count : 0;
+            while ($need-- > 0 && $left) {
+                $moves[] = $this->pullFromPool(array_shift($left), $teamId);
+            }
+        }
+        while (count($left) >= $size) {
+            $team = $this->createLateTeam($event, (int) $game->sequence);
+            $moves[] = ['created_team' => $team->id];
+            foreach (array_splice($left, 0, $size) as $p) {
+                $moves[] = $this->pullFromPool($p, $team->id);
             }
         }
 
         return $moves;
+    }
+
+    /** @return array{participant_id: int, from: ?int, to: int, queued_at?: string} */
+    private function pullFromPool(object $p, int $teamId): array
+    {
+        if ($p->team_id === null) {
+            DB::table('team_members')->insert(['team_id' => $teamId, 'participant_id' => $p->participant_id, 'created_at' => now(), 'updated_at' => now()]);
+            EventParticipant::whereKey($p->participant_id)->update(['queued_at' => null]);
+
+            return ['participant_id' => $p->participant_id, 'from' => null, 'to' => $teamId, 'queued_at' => $p->queued_at];
+        }
+        $this->moveMember($p->participant_id, $p->team_id, $teamId);
+
+        return ['participant_id' => $p->participant_id, 'from' => $p->team_id, 'to' => $teamId];
+    }
+
+    /** Time aberto depois do fechamento; entra na fila depois do jogo $afterSequence. */
+    private function createLateTeam(Event $event, int $afterSequence): Team
+    {
+        $i = (int) $event->teams()->max('position') + 1;
+        $used = $event->teams()->pluck('color')->map(fn ($c) => strtoupper($c))->all();
+        $free = collect(TeamBuilderService::PALETTE)->first(fn ($c) => ! in_array(strtoupper($c[1]), $used, true));
+        [$name, $color] = $free ? ["Time {$free[0]}", $free[1]] : ['Time '.($i + 1), '#6B7280'];
+
+        return $event->teams()->create(['name' => $name, 'color' => $color, 'position' => min($i, 255), 'queued_after' => $afterSequence]);
+    }
+
+    /**
+     * Encaixa um atrasado com os times fechados.
+     *  - queue:     fica sem time, no fim da fila de espera; o rodízio da pelada o põe no próximo
+     *               time incompleto (depois dos jogadores do time que perdeu).
+     *  - last_team: entra agora no último time da fila; se ele estiver cheio, abre um time novo.
+     *
+     * @return array{0: string, 1: ?Team, 2: bool} [modo, time, time novo?]
+     */
+    public function placeLate(Event $event, EventParticipant $p, string $mode): array
+    {
+        return DB::transaction(function () use ($event, $p, $mode) {
+            $event = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $p->refresh();
+            if (! $event->teams_locked) {
+                throw new DomainRuleException('Com os times abertos, arraste o jogador para um time.');
+            }
+            if ($p->event_id !== $event->id || ! in_array($p->status->value, \App\Enums\ParticipantStatus::occupying(), true)) {
+                throw new DomainRuleException('Apenas participantes aprovados podem entrar.');
+            }
+            if ($p->left_at) {
+                throw new DomainRuleException("{$p->short_name} já foi embora.");
+            }
+            if (DB::table('team_members')->where('participant_id', $p->id)->whereIn('team_id', $event->teams()->pluck('id'))->exists()) {
+                throw new DomainRuleException("{$p->short_name} já está em um time.");
+            }
+            if (! $p->checked_in_at) {
+                app(ParticipationService::class)->checkIn($p);
+                $p->refresh();
+            }
+
+            if ($mode === 'queue') {
+                if ($event->team_mode !== TeamMode::Pelada) {
+                    throw new DomainRuleException('A fila de espera só funciona no modo pelada. Use "último time".');
+                }
+                $p->update(['queued_at' => now()]);
+
+                return ['queue', null, false];
+            }
+
+            [$target, $full] = $this->lastTeamTarget($event);
+            $created = false;
+            if (! $target || $full) {
+                $target = $this->createLateTeam($event, (int) $event->games()->max('sequence'));
+                $created = true;
+            }
+            $p->update(['queued_at' => null]);
+            $target->members()->attach($p->id);
+
+            return ['last_team', $target, $created];
+        });
+    }
+
+    /**
+     * Último time da fila (o que vai jogar por último), sem contar quem está em campo.
+     *
+     * @return array{0: ?Team, 1: bool} [time, está cheio?]
+     */
+    public function lastTeamTarget(Event $event): array
+    {
+        $active = $event->games()->whereIn('status', [GameStatus::Scheduled->value, GameStatus::Live->value])->reorder('sequence', 'desc')->first();
+        $exclude = $active ? [$active->home_team_id, $active->away_team_id] : [];
+        if (! $active) {
+            $last = $event->games()->where('status', GameStatus::Finished->value)->reorder('sequence', 'desc')->first();
+            if ($last?->winner_team_id) {
+                $exclude[] = $last->winner_team_id; // quem ganha fica em campo
+            }
+        }
+        $queue = array_values(array_diff($this->waitingQueue($event), $exclude));
+        $id = end($queue) ?: null;
+        if (! $id) {
+            return [null, true];
+        }
+        $team = Team::find($id);
+
+        return [$team, DB::table('team_members')->where('team_id', $id)->count() >= max(1, (int) $event->players_per_team)];
     }
 
     private function moveMember(int $participantId, int $from, int $to): void

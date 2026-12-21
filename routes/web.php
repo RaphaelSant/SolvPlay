@@ -129,6 +129,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/partidas/{event}/times', [Organizer\TeamController::class, 'build'])->name('teams.build');
         Route::post('/partidas/{event}/times/mover', [Organizer\TeamController::class, 'move'])->name('teams.move');
         Route::post('/partidas/{event}/times/fechar', [Organizer\TeamController::class, 'lock'])->name('teams.lock');
+        Route::post('/partidas/{event}/participantes/{participant}/encaixar', [Organizer\TeamController::class, 'placeLate'])->name('teams.late');
         Route::patch('/times/{team}', [Organizer\TeamController::class, 'rename'])->name('teams.rename');
 
         // rodadas e jogos

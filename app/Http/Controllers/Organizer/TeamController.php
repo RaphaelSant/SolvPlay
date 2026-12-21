@@ -51,6 +51,23 @@ class TeamController extends Controller
         return $this->done($event, "{$p->short_name} foi para o {$t->name}.");
     }
 
+    /** Jogador atrasado com os times fechados: fila de espera ou último time da fila. */
+    public function placeLate(Request $request, Event $event, EventParticipant $participant, GameService $games)
+    {
+        Gate::authorize('manage', $event);
+        abort_unless($participant->event_id === $event->id, 404);
+        $data = $request->validate(['mode' => ['required', Rule::in(['queue', 'last_team'])]]);
+        [$mode, $team, $created] = $games->placeLate($event, $participant, $data['mode']);
+
+        $msg = match (true) {
+            $mode === 'queue' => "{$participant->short_name} entrou na fila (".$event->participants()->whereNotNull('queued_at')->whereNull('left_at')->count().'º).',
+            $created => "{$participant->short_name} abriu o {$team->name} (fim da fila).",
+            default => "{$participant->short_name} entrou no {$team->name}.",
+        };
+
+        return $this->done($event, $msg);
+    }
+
     public function lock(Request $request, Event $event, GameService $games)
     {
         Gate::authorize('manage', $event);

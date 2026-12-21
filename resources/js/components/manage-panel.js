@@ -23,6 +23,7 @@ export default (config) => ({
     subIn: '',
     subGuest: '',
     subLeaves: false,
+    lateModal: null, // participante atrasado a encaixar
     scorer: '',
     assist: '',
     playNote: '',
@@ -60,7 +61,7 @@ export default (config) => ({
     },
 
     async refresh() {
-        if (this.busy || this.scoreModal || this.subModal) return;
+        if (this.busy || this.scoreModal || this.subModal || this.lateModal) return;
         this.setState(await api(this.urls.state));
     },
 
@@ -150,6 +151,18 @@ export default (config) => ({
     get unassigned() {
         const assigned = new Set(this.state.teams.flatMap((t) => t.members.map((m) => m.id)));
         return this.state.participants.filter((p) => ['approved', 'confirmed'].includes(p.status) && !assigned.has(p.id));
+    },
+
+    /** Sem time com os times fechados: primeiro quem está na fila (pela posição), depois os demais. */
+    get lateList() {
+        return [...this.unassigned].filter((p) => !p.left).sort((a, b) => (a.queue_pos ?? 999) - (b.queue_pos ?? 999));
+    },
+    get queuedCount() {
+        return this.state.participants.filter((p) => p.queue_pos).length;
+    },
+    async placeLate(mode) {
+        const res = await this.act(this.url('late', this.lateModal.id), { mode });
+        if (res) this.lateModal = null;
     },
 
     // ---- Jogos -------------------------------------------------------------

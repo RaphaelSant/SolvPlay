@@ -47,6 +47,16 @@ class ManageController extends Controller
         $participants = $event->participants()->with('user:id,name,avatar_path')
             ->orderByRaw('arrival_order is null, arrival_order')->orderBy('created_at')->get();
 
+        $queuePos = $participants->filter(fn ($p) => $p->queued_at && ! $p->left_at)
+            ->sortBy(fn ($p) => [$p->queued_at->timestamp, $p->arrival_order ?? PHP_INT_MAX, $p->id])
+            ->values()->mapWithKeys(fn ($p, $i) => [$p->id => $i + 1])->all();
+        $games = app(\App\Services\GameService::class);
+        $lateTarget = null;
+        if ($event->teams_locked) {
+            [$t, $full] = $games->lastTeamTarget($event);
+            $lateTarget = ['name' => $t?->name, 'color' => $t?->color, 'full' => $full];
+        }
+
         $builder = app(TeamBuilderService::class);
         $eligible = $builder->eligible($event)->count();
         $me = auth()->user();
@@ -68,6 +78,7 @@ class ManageController extends Controller
                 'checked_in_at' => $p->checked_in_at?->format('H:i'), 'rating' => $p->rating,
                 'team_id' => $teamOf[$p->id] ?? null,
                 'left' => (bool) $p->left_at,
+                'queue_pos' => $queuePos[$p->id] ?? null,
             ])->values(),
             'teams' => $event->teams()->with('members')->get()->map(fn ($t) => [
                 'id' => $t->id, 'name' => $t->name, 'color' => $t->color,
@@ -81,7 +92,8 @@ class ManageController extends Controller
                 'managers' => $event->managers()->orderBy('event_managers.created_at')->get(['users.id', 'users.name', 'users.email'])
                     ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => self::maskEmail($u->email)])->values(),
             ],
-            'queue' => $event->teams_locked ? app(\App\Services\GameService::class)->waitingQueue($event) : [],
+            'queue' => $event->teams_locked ? $games->waitingQueue($event) : [],
+            'late_target' => $lateTarget,
         ];
     }
 

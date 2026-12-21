@@ -22,6 +22,7 @@
         'managerDestroy' => route('organizer.managers.destroy', [$event, $ph]),
         'timer' => route('organizer.games.timer', $ph),
         'substitute' => route('organizer.games.substitute', $ph),
+        'late' => route('organizer.teams.late', [$event, $ph]),
     ];
     $isOwner = auth()->user()->can('own', $event);
     $scoreLabel = $event->sport->score_label;
@@ -115,6 +116,8 @@
                                     <template x-if="!p.user_url"><span x-text="p.name"></span></template>
                                     <span x-show="p.guest" class="badge bg-slate-100 text-muted">avulso</span>
                                     <span x-show="p.left" class="badge bg-red-50 text-red-700">foi embora</span>
+                                    <span x-show="p.queue_pos" class="badge bg-amber-50 text-amber-700" x-text="'na fila · ' + p.queue_pos + 'º'"></span>
+                                    <button type="button" x-show="state.event.teams_locked && !p.team_id && !p.left && !p.queue_pos && ['approved','confirmed'].includes(p.status)" @click="lateModal = p" class="badge bg-primary/10 text-primary">encaixar</button>
                                 </p>
                                 <p class="flex items-center gap-2 text-xs text-muted">
                                     <span x-text="p.status_label"></span>
@@ -241,9 +244,24 @@
                 </template>
             </div>
 
-            <div x-show="unassigned.length && state.teams.length" class="card card-pad">
-                <p class="text-sm font-semibold">Sem time <span class="mono text-muted" x-text="'(' + unassigned.length + ')'"></span></p>
-                <div class="mt-2 flex flex-wrap gap-2">
+            <div x-show="(state.event.teams_locked ? lateList.length : unassigned.length) && state.teams.length" class="card card-pad">
+                <template x-if="state.event.teams_locked">
+                    <div>
+                        <p class="text-sm font-semibold">Chegou atrasado / fila de espera <span class="mono text-muted" x-text="'(' + lateList.length + ')'"></span></p>
+                        <p class="text-xs text-muted">Times fechados: encaixe quem chegou depois.</p>
+                        <ul class="mt-2 divide-y divide-line">
+                            <template x-for="p in lateList" :key="p.id">
+                                <li class="flex items-center gap-2 py-2 text-sm">
+                                    <span class="flex-1 truncate font-medium" x-text="p.short"></span>
+                                    <span x-show="p.queue_pos" class="badge bg-amber-50 text-amber-700" x-text="'na fila · ' + p.queue_pos + 'º'"></span>
+                                    <button type="button" x-show="!p.queue_pos" @click="lateModal = p" class="btn-primary btn-sm">Encaixar</button>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+                <p x-show="!state.event.teams_locked" class="text-sm font-semibold">Sem time <span class="mono text-muted" x-text="'(' + unassigned.length + ')'"></span></p>
+                <div x-show="!state.event.teams_locked" class="mt-2 flex flex-wrap gap-2">
                     <template x-for="p in unassigned" :key="p.id">
                         <span class="chip cursor-grab" draggable="true" @dragstart="dragId = p.id">
                             <span x-text="p.short"></span>
@@ -369,7 +387,7 @@
                             <button type="button" @click="nextGame()" :disabled="busy || current?.status === 'live'" class="btn-accent w-full"><x-icon name="refresh" class="size-4"/>Quem ganha fica</button>
                             <p class="text-xs text-muted">Vencedor permanece e enfrenta quem está esperando há mais tempo. Empate: saem os dois.</p>
                             <p class="rounded-xl bg-primary-50 px-3 py-2 text-xs text-primary" x-show="state.event.team_mode === 'pelada'">Modo pelada: ao encerrar o jogo, os primeiros a chegar do time que perdeu completam o time incompleto da fila.</p>
-                            <p class="text-xs text-muted" x-show="state.queue.length">Fila: <template x-for="(id, i) in state.queue" :key="id"><span><span x-show="i">, </span><b x-text="teamById(id)?.name"></b></span></template></p>
+                            <p class="text-xs text-muted" x-show="state.queue.length">Fila: <template x-for="(id, i) in state.queue" :key="id"><span><span x-show="i">, </span><b x-text="teamById(id)?.name"></b></span></template><span x-show="queuedCount" class="text-amber-700" x-text="' · +' + queuedCount + ' esperando'"></span></p>
                             <hr class="border-line">
                             <p class="text-sm font-semibold">Ou crie uma rodada</p>
                             <select x-model="roundFormat" class="input">
@@ -436,6 +454,34 @@
 
         {{-- Modal de lance --}}
         {{-- Modal de substituição --}}
+        {{-- Encaixar atrasado (times fechados) --}}
+        <div x-cloak x-show="lateModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="lateModal = null">
+            <div x-show="lateModal" x-transition @click.outside="lateModal = null" class="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                <template x-if="lateModal">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg" x-text="'Encaixar ' + lateModal.short"></h3>
+                            <button type="button" @click="lateModal = null" class="btn-ghost btn-icon"><x-icon name="x"/></button>
+                        </div>
+                        <p class="text-xs text-muted">Os times já estão fechados. Onde ele entra?</p>
+                        <div class="mt-4 space-y-2">
+                            <button type="button" @click="placeLate('queue')" :disabled="busy || state.event.team_mode !== 'pelada'" class="w-full rounded-2xl border border-line p-3 text-left transition hover:border-primary disabled:opacity-50">
+                                <p class="font-semibold">⏳ Fim da lista</p>
+                                <p class="text-xs text-muted" x-text="state.event.team_mode === 'pelada' ? 'Espera sem time e completa o próximo time incompleto, depois dos jogadores do time que perder.' : 'Só no modo pelada (o rodízio puxa da fila).'"></p>
+                            </button>
+                            <button type="button" @click="placeLate('last_team')" :disabled="busy" class="w-full rounded-2xl border border-line p-3 text-left transition hover:border-primary">
+                                <p class="flex items-center gap-1.5 font-semibold">
+                                    <template x-if="state.late_target?.name && !state.late_target.full"><span class="flex items-center gap-1.5"><span class="size-2.5 rounded-full" :style="`background:${state.late_target.color}`"></span><span x-text="'Último do ' + state.late_target.name"></span></span></template>
+                                    <template x-if="!state.late_target?.name || state.late_target.full"><span>➕ Abrir time novo</span></template>
+                                </p>
+                                <p class="text-xs text-muted" x-text="state.late_target?.name && !state.late_target.full ? 'Entra agora no time que joga por último, como último dele.' : (state.late_target?.name ? 'O ' + state.late_target.name + ' (último da fila) está completo' : 'Não há time esperando') + ': ele abre um time novo no fim da fila, que vai sendo completado.'"></p>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
         <div x-cloak x-show="subModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="subModal = null">
             <div x-show="subModal" x-transition @click.outside="subModal = null" class="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
                 <template x-if="subModal">
