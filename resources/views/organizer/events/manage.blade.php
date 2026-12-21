@@ -1,0 +1,387 @@
+@php
+    $ph = '__ID__';
+    $urls = [
+        'state' => route('organizer.events.state', $event),
+        'participant' => route('organizer.participants.action', ['participant' => $ph, 'action' => '__ACTION__']),
+        'guest' => route('organizer.participants.guest', $event),
+        'self' => route('organizer.participants.self', $event),
+        'build' => route('organizer.teams.build', $event),
+        'move' => route('organizer.teams.move', $event),
+        'lock' => route('organizer.teams.lock', $event),
+        'team' => route('organizer.teams.rename', $ph),
+        'round' => route('organizer.games.round', $event),
+        'next' => route('organizer.games.next', $event),
+        'start' => route('organizer.games.start', $ph),
+        'play' => route('organizer.games.play', $ph),
+        'playDestroy' => route('organizer.games.play.destroy', $ph),
+        'finish' => route('organizer.games.finish', $ph),
+        'reopen' => route('organizer.games.reopen', $ph),
+        'gameDestroy' => route('organizer.games.destroy', $ph),
+        'finishEvent' => route('organizer.events.finish', $event),
+    ];
+    $scoreLabel = $event->sport->score_label;
+    $isBasket = $event->sport->slug === 'basquete';
+@endphp
+<x-layouts.app :title="'Gerenciar — '.$event->title">
+    <div x-data="managePanel({ state: @js($state), urls: @js($urls) })" class="space-y-5">
+
+        {{-- Cabeçalho --}}
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <a href="{{ route('organizer.dashboard') }}" class="text-xs font-semibold text-primary">← Painel do organizador</a>
+                <h1 class="mt-1 flex items-center gap-2 text-xl sm:text-2xl"><span>{{ $event->sport->emoji }}</span><span class="truncate">{{ $event->title }}</span></h1>
+                <p class="text-sm text-muted"><span class="capitalize">{{ $event->starts_at->translatedFormat('D, d/m') }}</span> · <span class="mono">{{ $event->starts_at->format('H:i') }}</span> · {{ $event->venue->name }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="badge ring-1 ring-inset bg-primary-50 text-primary ring-primary/15" x-text="state.event.status_label"></span>
+                <a href="{{ route('events.show', $event) }}" class="btn-outline btn-sm"><x-icon name="eye" class="size-4"/>Página</a>
+                <a href="{{ route('events.live', $event) }}" target="_blank" class="btn-outline btn-sm"><x-icon name="external" class="size-4"/>Telão</a>
+                @if($event->isEditable())
+                    <a href="{{ route('organizer.events.edit', $event) }}" class="btn-outline btn-sm"><x-icon name="edit" class="size-4"/>Editar</a>
+                @endif
+                @if($event->report)
+                    <a href="{{ route('reports.show', $event->report) }}" class="btn-accent btn-sm"><x-icon name="trophy" class="size-4"/>Relatório</a>
+                @endif
+            </div>
+        </div>
+
+        {{-- KPIs --}}
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="card card-pad"><p class="kpi-label">Vagas ocupadas</p><p class="kpi-value mt-1"><span x-text="state.event.occupied"></span><span class="text-base text-muted" x-text="'/' + state.event.max"></span></p></div>
+            <div class="card card-pad"><p class="kpi-label">Chegaram</p><p class="kpi-value mt-1 text-emerald-600" x-text="count('arrived')"></p></div>
+            <div class="card card-pad"><p class="kpi-label">Pendentes</p><p class="kpi-value mt-1 text-accent-600" x-text="count('pending')"></p></div>
+            <div class="card card-pad"><p class="kpi-label">Jogos</p><p class="kpi-value mt-1" x-text="state.live.totals.games"></p></div>
+        </div>
+
+        {{-- Abas --}}
+        <div class="scrollbar-none -mx-3 flex gap-1 overflow-x-auto rounded-2xl bg-line/50 p-1 px-3 sm:mx-0 sm:inline-flex">
+            <button type="button" @click="tab = 'participants'" class="tab shrink-0" :class="tab === 'participants' && 'tab-on'">👥 Participantes</button>
+            <button type="button" @click="tab = 'teams'" class="tab shrink-0" :class="tab === 'teams' && 'tab-on'">👕 Times</button>
+            <button type="button" @click="tab = 'games'" class="tab shrink-0" :class="tab === 'games' && 'tab-on'"><span x-show="current?.status === 'live'" class="live-dot mr-1"></span>⏱️ Jogos</button>
+            <button type="button" @click="tab = 'stats'" class="tab shrink-0" :class="tab === 'stats' && 'tab-on'">📊 Estatísticas</button>
+        </div>
+
+        {{-- ================= PARTICIPANTES ================= --}}
+        <section x-show="tab === 'participants'" class="grid gap-5 lg:grid-cols-[1fr_320px]">
+            <div class="card">
+                <div class="flex flex-wrap items-center gap-1.5 border-b border-line p-3">
+                    @foreach(['all' => 'Todos', 'pending' => 'Pendentes', 'in' => 'Confirmados', 'arrived' => 'Chegaram', 'out' => 'Recusados'] as $k => $l)
+                        <button type="button" @click="filter = '{{ $k }}'" class="chip py-1 text-xs" :class="filter === '{{ $k }}' && 'chip-on'">{{ $l }}
+                            @if(in_array($k, ['pending', 'in', 'arrived']))<span class="mono" x-text="count('{{ $k }}')"></span>@endif
+                        </button>
+                    @endforeach
+                </div>
+                <ul class="divide-y divide-line">
+                    <template x-for="p in participants" :key="p.id">
+                        <li class="flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4">
+                            <button type="button" x-show="['approved','confirmed'].includes(p.status)" @click="p.checked_in ? participantAction(p, 'undo-checkin') : participantAction(p, 'checkin')"
+                                    class="mono grid size-11 shrink-0 place-items-center rounded-xl border-2 text-sm font-semibold transition active:scale-95"
+                                    :class="p.checked_in ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-dashed border-line text-muted hover:border-primary hover:text-primary'"
+                                    :title="p.checked_in ? 'Desfazer chegada' : 'Registrar chegada'">
+                                <span x-text="p.checked_in ? '#' + p.arrival_order : '✓'"></span>
+                            </button>
+                            <span x-show="!['approved','confirmed'].includes(p.status)" class="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-lg">⏳</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="flex items-center gap-1.5 truncate text-sm font-semibold">
+                                    <template x-if="p.user_url"><a :href="p.user_url" class="hover:text-primary" x-text="p.name"></a></template>
+                                    <template x-if="!p.user_url"><span x-text="p.name"></span></template>
+                                    <span x-show="p.guest" class="badge bg-slate-100 text-muted">avulso</span>
+                                </p>
+                                <p class="flex items-center gap-2 text-xs text-muted">
+                                    <span x-text="p.status_label"></span>
+                                    <span x-show="p.checked_in_at" class="mono" x-text="'chegou ' + p.checked_in_at"></span>
+                                    <span x-show="p.team_id" class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="`background:${teamById(p.team_id)?.color}`"></span><span x-text="teamById(p.team_id)?.name"></span></span>
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-0.5" title="Nível (usado no sorteio equilibrado)">
+                                <template x-for="n in 5"><button type="button" @click="participantAction(p, 'rating', { rating: n })" class="text-sm leading-none transition hover:scale-125" :class="n <= p.rating ? 'text-accent' : 'text-line'">★</button></template>
+                            </div>
+                            <div class="flex gap-1">
+                                <template x-if="['requested','waitlist'].includes(p.status)">
+                                    <button type="button" @click="participantAction(p, 'approve')" class="btn-primary btn-sm"><x-icon name="check" class="size-3.5"/>Aprovar</button>
+                                </template>
+                                <template x-if="!['rejected','cancelled'].includes(p.status) && !p.guest">
+                                    <button type="button" @click="confirm('Recusar ' + p.name + '?') && participantAction(p, 'reject')" class="btn-ghost btn-sm text-red-600 hover:bg-red-50" title="Recusar"><x-icon name="x" class="size-3.5"/></button>
+                                </template>
+                                <template x-if="p.guest">
+                                    <button type="button" @click="confirm('Remover ' + p.name + '?') && participantAction(p, 'remove')" class="btn-ghost btn-sm text-red-600 hover:bg-red-50" title="Remover"><x-icon name="trash" class="size-3.5"/></button>
+                                </template>
+                            </div>
+                        </li>
+                    </template>
+                    <li x-show="!participants.length" class="p-8 text-center text-sm text-muted">Ninguém por aqui ainda.</li>
+                </ul>
+            </div>
+
+            <div class="space-y-4">
+                <div class="card card-pad">
+                    <p class="text-sm font-semibold">Check-in = ordem de chegada</p>
+                    <p class="mt-1 text-xs text-muted">Toque no quadrado de cada jogador quando ele chegar. O número registra a ordem usada na divisão dos times.</p>
+                </div>
+                <form @submit.prevent="addGuest()" class="card card-pad space-y-2">
+                    <label class="label" for="guest">Adicionar avulso (sem conta)</label>
+                    <div class="flex gap-2"><input id="guest" x-model="guestName" maxlength="80" placeholder="Nome" class="input"><button class="btn-primary btn-icon" :disabled="busy" aria-label="Adicionar"><x-icon name="plus"/></button></div>
+                </form>
+                <button type="button" @click="act(urls.self)" class="btn-outline w-full"><x-icon name="user" class="size-4"/>Me incluir na lista</button>
+            </div>
+        </section>
+
+        {{-- ================= TIMES ================= --}}
+        <section x-show="tab === 'teams'" x-cloak class="space-y-5">
+            <div class="card card-pad" x-show="!state.event.teams_locked">
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="min-w-0 flex-1">
+                        <p class="label">Como dividir os times?</p>
+                        <div class="grid gap-2 sm:grid-cols-3">
+                            <label class="cursor-pointer rounded-2xl border-2 p-3 transition" :class="buildMode === 'arrival' ? 'border-primary bg-primary-50' : 'border-line'">
+                                <input type="radio" value="arrival" x-model="buildMode" class="sr-only"><span class="flex items-center gap-2 text-sm font-semibold"><x-icon name="sort" class="size-4 text-primary"/>Ordem de chegada</span><span class="mt-0.5 block text-xs text-muted">Alterna 1º→A, 2º→B, 3º→C…</span>
+                            </label>
+                            <label class="cursor-pointer rounded-2xl border-2 p-3 transition" :class="buildMode === 'random' ? 'border-primary bg-primary-50' : 'border-line'">
+                                <input type="radio" value="random" x-model="buildMode" class="sr-only"><span class="flex items-center gap-2 text-sm font-semibold"><x-icon name="shuffle" class="size-4 text-primary"/>Sorteio aleatório</span><span class="mt-0.5 block text-xs text-muted">Embaralha e distribui.</span>
+                            </label>
+                            <label @class(['rounded-2xl border-2 p-3 transition', 'cursor-pointer' => $canBalanced, 'opacity-60' => ! $canBalanced]) :class="buildMode === 'balanced' ? 'border-primary bg-primary-50' : 'border-line'">
+                                <input type="radio" value="balanced" x-model="buildMode" class="sr-only" @disabled(! $canBalanced)><span class="flex items-center gap-2 text-sm font-semibold"><x-icon name="scale" class="size-4 text-primary"/>Equilibrado {{ $canBalanced ? '' : '· Pro' }}</span><span class="mt-0.5 block text-xs text-muted">Usa nível ★ e histórico.</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="w-28">
+                        <label class="label" for="nteams">Nº de times</label>
+                        <input id="nteams" type="number" min="2" max="8" x-model.number="buildTeams" class="input mono">
+                    </div>
+                    <button type="button" @click="buildTeamsNow()" :disabled="busy" class="btn-accent"><x-icon name="zap" class="size-4"/>Montar times</button>
+                </div>
+                <p class="mt-3 text-xs text-muted"><b class="mono text-ink" x-text="state.event.eligible"></b> jogadores elegíveis (com check-in; se ninguém fez check-in, todos os confirmados). Sugestão: <b class="mono text-ink" x-text="state.event.suggested_teams"></b> times de <span x-text="state.event.players_per_team"></span>.</p>
+            </div>
+
+            <div x-show="!state.teams.length" class="card"><x-empty icon="users" title="Times ainda não montados" text="Registre as chegadas e escolha como dividir."/></div>
+
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" x-show="state.teams.length">
+                <template x-for="t in state.teams" :key="t.id">
+                    <div class="card overflow-hidden" @dragover.prevent @drop.prevent="moveTo(t.id)">
+                        <div class="flex items-center gap-2 px-4 py-3 text-white" :style="`background:${t.color}`">
+                            <template x-if="editingTeam?.id !== t.id">
+                                <button type="button" @click="!state.event.teams_locked && (editingTeam = { id: t.id, name: t.name })" class="flex-1 truncate text-left font-semibold" x-text="t.name"></button>
+                            </template>
+                            <template x-if="editingTeam?.id === t.id">
+                                <input x-model="editingTeam.name" @keydown.enter="renameTeam(t)" @blur="renameTeam(t)" x-init="$nextTick(() => $el.focus())" class="min-w-0 flex-1 rounded-lg bg-white/20 px-2 py-0.5 font-semibold text-white outline-none placeholder:text-white/60">
+                            </template>
+                            <span class="mono text-xs opacity-80" x-text="t.members.length"></span>
+                        </div>
+                        <ul class="min-h-24 divide-y divide-line/70">
+                            <template x-for="m in t.members" :key="m.id">
+                                <li class="flex items-center gap-2 px-3 py-2 text-sm" :draggable="!state.event.teams_locked" @dragstart="dragId = m.id" :class="!state.event.teams_locked && 'cursor-grab'">
+                                    <x-icon name="grip" class="size-3.5 text-muted/50" x-show="!state.event.teams_locked"/>
+                                    <span class="mono w-6 text-[11px] text-muted" x-text="m.arrival_order ? '#' + m.arrival_order : '–'"></span>
+                                    <span class="flex-1 truncate font-medium" x-text="m.name"></span>
+                                    <span class="text-[10px] text-accent" x-text="'★'.repeat(m.rating)"></span>
+                                    <select x-show="!state.event.teams_locked" @change="moveTo(+$event.target.value, m.id)" class="w-6 cursor-pointer appearance-none bg-transparent text-center text-muted sm:hidden" aria-label="Mover para">
+                                        <option value="">⇄</option>
+                                        <template x-for="o in state.teams.filter(x => x.id !== t.id)" :key="o.id"><option :value="o.id" x-text="o.name"></option></template>
+                                    </select>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+            </div>
+
+            <div x-show="unassigned.length && state.teams.length" class="card card-pad">
+                <p class="text-sm font-semibold">Sem time <span class="mono text-muted" x-text="'(' + unassigned.length + ')'"></span></p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    <template x-for="p in unassigned" :key="p.id">
+                        <span class="chip cursor-grab" draggable="true" @dragstart="dragId = p.id">
+                            <span x-text="p.short"></span>
+                            <select @change="moveTo(+$event.target.value, p.id)" class="bg-transparent text-xs text-primary outline-none" x-show="!state.event.teams_locked">
+                                <option value="">+ time</option>
+                                <template x-for="o in state.teams" :key="o.id"><option :value="o.id" x-text="o.name"></option></template>
+                            </select>
+                        </span>
+                    </template>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2" x-show="state.teams.length">
+                <p class="mr-auto text-xs text-muted" x-show="!state.event.teams_locked">Arraste jogadores entre times (ou use ⇄ no celular). Toque no nome do time para renomear.</p>
+                <button type="button" x-show="!state.event.teams_locked" @click="lockTeams(true)" :disabled="busy" class="btn-deep"><x-icon name="lock" class="size-4"/>Fechar times e começar</button>
+                <button type="button" x-show="state.event.teams_locked && !state.live.games.length" @click="lockTeams(false)" :disabled="busy" class="btn-outline"><x-icon name="unlock" class="size-4"/>Reabrir times</button>
+            </div>
+        </section>
+
+        {{-- ================= JOGOS ================= --}}
+        <section x-show="tab === 'games'" x-cloak class="space-y-5">
+            <div x-show="!state.event.teams_locked" class="card"><x-empty icon="lock" title="Feche os times primeiro" text="Monte e feche os times na aba Times para começar a registrar os jogos."><button type="button" @click="tab = 'teams'" class="btn-primary btn-sm">Ir para Times</button></x-empty></div>
+
+            <template x-if="state.event.teams_locked">
+                <div class="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+                    <div class="space-y-5">
+                        {{-- placar atual --}}
+                        <template x-if="current">
+                            <div class="card overflow-hidden">
+                                <div class="flex items-center justify-between bg-deep px-4 py-2.5 text-xs text-white/80">
+                                    <span class="mono" x-text="'JOGO ' + current.sequence"></span>
+                                    <span class="flex items-center gap-1.5 font-semibold" :class="current.status === 'live' && 'text-accent'"><span x-show="current.status === 'live'" class="live-dot"></span><span x-text="current.status_label"></span></span>
+                                </div>
+                                <div class="grid grid-cols-2 divide-x divide-line">
+                                    <template x-for="side in ['home', 'away']" :key="side">
+                                        <div class="p-4 text-center">
+                                            <div class="flex items-center justify-center gap-2"><span class="size-3 rounded-full" :style="`background:${current[side].color}`"></span><p class="truncate text-sm font-semibold" x-text="current[side].name"></p></div>
+                                            <p class="mono my-3 text-6xl font-semibold tabular-nums" x-text="current[side].score"></p>
+                                            <div class="grid gap-1.5">
+                                                <button type="button" @click="openScore(current, current[side].id, 'score')" :disabled="busy" class="btn-accent btn-lg w-full text-lg"><x-icon name="plus" class="size-5"/>{{ ucfirst($scoreLabel) }}</button>
+                                                <button type="button" @click="quickScore(current, current[side].id)" :disabled="busy" class="btn-outline btn-sm w-full">+1 rápido (sem autor)</button>
+                                                <div class="grid grid-cols-3 gap-1">
+                                                    <button type="button" @click="openScore(current, current[side].id, 'save')" class="btn-ghost btn-sm px-1" title="Defesa">🧤</button>
+                                                    <button type="button" @click="openScore(current, current[side].id, 'highlight')" class="btn-ghost btn-sm px-1" title="Lance de destaque">🎬</button>
+                                                    <button type="button" @click="openScore(current, current[side].id, 'own_goal')" class="btn-ghost btn-sm px-1" title="Gol contra a favor deste time">🙃</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                                <ul class="max-h-52 divide-y divide-line/60 overflow-y-auto border-t border-line" x-show="current.plays.length">
+                                    <template x-for="pl in [...current.plays].reverse()" :key="pl.id">
+                                        <li class="flex items-center gap-2 px-4 py-2 text-sm">
+                                            <span x-text="playIcon(pl.type)"></span>
+                                            <span class="size-2 rounded-full" :style="`background:${pl.team_id === current.home.id ? current.home.color : current.away.color}`"></span>
+                                            <span class="flex-1 truncate"><b x-text="pl.player || 'Sem autor'"></b><span class="text-muted" x-show="pl.assist" x-text="' · assist. ' + pl.assist"></span><span class="text-muted" x-show="pl.value > 1" x-text="' · ' + pl.value + ' pts'"></span><span class="text-muted" x-show="pl.note" x-text="' — ' + pl.note"></span></span>
+                                            <span class="mono text-[11px] text-muted" x-show="pl.minute !== null" x-text="pl.minute + `'`"></span>
+                                            <button type="button" @click="removePlay(pl)" class="text-muted hover:text-red-600" aria-label="Remover lance"><x-icon name="x" class="size-4"/></button>
+                                        </li>
+                                    </template>
+                                </ul>
+                                <div class="flex gap-2 border-t border-line p-3">
+                                    <button type="button" x-show="current.status === 'scheduled'" @click="startGame(current)" class="btn-primary flex-1"><x-icon name="play" class="size-4"/>Iniciar jogo</button>
+                                    <button type="button" x-show="current.status === 'scheduled'" @click="deleteGame(current)" class="btn-ghost text-red-600"><x-icon name="trash" class="size-4"/></button>
+                                    <button type="button" x-show="current.status === 'live'" @click="finishGame(current)" :disabled="busy" class="btn-deep flex-1"><x-icon name="stop" class="size-4"/>Encerrar jogo</button>
+                                </div>
+                            </div>
+                        </template>
+
+                        <template x-if="!current">
+                            <div class="card card-pad text-center">
+                                <p class="text-4xl">⏱️</p>
+                                <p class="mt-2 font-semibold">Nenhum jogo em andamento</p>
+                                <p class="text-sm text-muted">Chame o próximo jogo ou crie uma rodada.</p>
+                            </div>
+                        </template>
+
+                        {{-- próximos jogos agendados --}}
+                        <div class="card" x-show="scheduledGames.length">
+                            <p class="border-b border-line px-4 py-3 text-sm font-semibold">Na fila</p>
+                            <ul class="divide-y divide-line">
+                                <template x-for="g in scheduledGames" :key="g.id">
+                                    <li class="flex items-center gap-2 px-4 py-2.5 text-sm"><span class="mono text-xs text-muted" x-text="'#' + g.sequence"></span><span class="flex-1" x-text="g.home.name + ' x ' + g.away.name"></span><button type="button" @click="deleteGame(g)" class="text-muted hover:text-red-600"><x-icon name="trash" class="size-4"/></button></li>
+                                </template>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="card card-pad space-y-3">
+                            <p class="text-sm font-semibold">Próximo jogo</p>
+                            <button type="button" @click="nextGame()" :disabled="busy || current?.status === 'live'" class="btn-accent w-full"><x-icon name="refresh" class="size-4"/>Quem ganha fica</button>
+                            <p class="text-xs text-muted">Vencedor permanece e enfrenta quem está esperando há mais tempo. Empate: saem os dois.</p>
+                            <p class="text-xs text-muted" x-show="state.queue.length">Fila: <template x-for="(id, i) in state.queue" :key="id"><span><span x-show="i">, </span><b x-text="teamById(id)?.name"></b></span></template></p>
+                            <hr class="border-line">
+                            <p class="text-sm font-semibold">Ou crie uma rodada</p>
+                            <select x-model="roundFormat" class="input">
+                                <option value="single">Jogo avulso (escolher times)</option>
+                                <option value="round_robin">Todos contra todos</option>
+                            </select>
+                            <div class="grid grid-cols-2 gap-2" x-show="roundFormat === 'single'">
+                                <select x-model="roundHome" class="input"><option value="">Time A</option><template x-for="t in state.teams" :key="t.id"><option :value="t.id" x-text="t.name"></option></template></select>
+                                <select x-model="roundAway" class="input"><option value="">Time B</option><template x-for="t in state.teams" :key="t.id"><option :value="t.id" x-text="t.name"></option></template></select>
+                            </div>
+                            <button type="button" @click="createRound()" :disabled="busy" class="btn-outline w-full"><x-icon name="plus" class="size-4"/>Criar</button>
+                        </div>
+
+                        <div class="card">
+                            <p class="border-b border-line px-4 py-3 text-sm font-semibold">Histórico de jogos</p>
+                            <ul class="max-h-80 divide-y divide-line overflow-y-auto">
+                                <template x-for="g in finishedGames" :key="g.id">
+                                    <li class="flex items-center gap-2 px-4 py-2.5 text-sm">
+                                        <span class="mono w-7 text-xs text-muted" x-text="'#' + g.sequence"></span>
+                                        <span class="flex-1 truncate"><span :class="g.result === 'home' && 'font-semibold'" x-text="g.home.name"></span> <span class="mono rounded bg-surface px-1.5" x-text="g.home.score + 'x' + g.away.score"></span> <span :class="g.result === 'away' && 'font-semibold'" x-text="g.away.name"></span></span>
+                                        <button type="button" @click="reopenGame(g)" class="text-xs font-semibold text-primary" x-show="state.event.status !== 'finished'">Corrigir</button>
+                                    </li>
+                                </template>
+                                <li x-show="!finishedGames.length" class="p-4 text-center text-xs text-muted">Nenhum jogo encerrado.</li>
+                            </ul>
+                        </div>
+
+                        <button type="button" x-show="state.event.status !== 'finished'" @click="finishEvent()" :disabled="busy" class="btn-deep btn-lg w-full"><x-icon name="flag" class="size-5"/>Finalizar evento e gerar relatório</button>
+                    </div>
+                </div>
+            </template>
+        </section>
+
+        {{-- ================= ESTATÍSTICAS ================= --}}
+        <section x-show="tab === 'stats'" x-cloak class="space-y-5">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div class="card card-pad"><p class="kpi-label">Jogos</p><p class="kpi-value mt-1" x-text="state.live.totals.games"></p></div>
+                <div class="card card-pad"><p class="kpi-label">{{ ucfirst($event->sport->score_label_plural) }}</p><p class="kpi-value mt-1" x-text="state.live.totals.scores"></p></div>
+                <div class="card card-pad"><p class="kpi-label">Média/jogo</p><p class="kpi-value mt-1" x-text="state.live.totals.avg_scores"></p></div>
+                <div class="card card-pad"><p class="kpi-label">Empates</p><p class="kpi-value mt-1" x-text="state.live.totals.draws"></p></div>
+            </div>
+            <div class="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
+                <div class="card card-pad">
+                    <h2 class="text-base">Classificação</h2>
+                    <table class="table mt-3">
+                        <thead><tr><th>Time</th><th class="text-center">J</th><th class="text-center">V</th><th class="text-center">E</th><th class="text-center">D</th><th class="text-center">SG</th><th class="text-center">P</th></tr></thead>
+                        <tbody><template x-for="t in state.live.table" :key="t.id"><tr><td><span class="mr-1.5 inline-block size-2.5 rounded-full" :style="`background:${t.color}`"></span><span class="font-medium" x-text="t.name"></span></td><td class="mono text-center" x-text="t.played"></td><td class="mono text-center" x-text="t.wins"></td><td class="mono text-center" x-text="t.draws"></td><td class="mono text-center" x-text="t.losses"></td><td class="mono text-center" x-text="t.gd"></td><td class="mono text-center font-semibold" x-text="t.points"></td></tr></template></tbody>
+                    </table>
+                </div>
+                <div class="card card-pad">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-base">Jogadores</h2>
+                        @if($canExport)<a href="{{ route('organizer.events.export', $event) }}" class="btn-outline btn-sm"><x-icon name="download" class="size-4"/>CSV</a>@endif
+                    </div>
+                    <div class="-mx-4 mt-3 overflow-x-auto sm:mx-0">
+                        <table class="table min-w-[520px]">
+                            <thead><tr><th>Jogador</th><th class="text-center">J</th><th class="text-center">V</th><th class="text-center">E</th><th class="text-center">D</th><th class="text-center">{{ mb_strtoupper(mb_substr($event->sport->score_label_plural, 0, 1)) }}</th><th class="text-center">A</th><th class="text-center">Índice</th></tr></thead>
+                            <tbody><template x-for="p in state.live.players" :key="p.id"><tr><td><span class="mr-1.5 inline-block size-2.5 rounded-full" :style="`background:${p.color}`"></span><span class="font-medium" x-text="p.short_name"></span></td><td class="mono text-center" x-text="p.games"></td><td class="mono text-center" x-text="p.wins"></td><td class="mono text-center" x-text="p.draws"></td><td class="mono text-center" x-text="p.losses"></td><td class="mono text-center font-semibold" x-text="p.scores"></td><td class="mono text-center" x-text="p.assists"></td><td class="mono text-center text-primary" x-text="p.performance"></td></tr></template></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        {{-- Modal de lance --}}
+        <div x-cloak x-show="scoreModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="scoreModal = null">
+            <div x-show="scoreModal" x-transition @click.outside="scoreModal = null" class="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                <template x-if="scoreModal">
+                    <div>
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-lg" x-text="{ score: '{{ ucfirst($scoreLabel) }} para ' + teamById(scoreModal.teamId)?.name, own_goal: 'Gol contra (a favor de ' + teamById(scoreModal.teamId)?.name + ')', save: 'Defesa', highlight: 'Lance de destaque', card: 'Cartão' }[scoreModal.type]"></h3>
+                            <button type="button" @click="scoreModal = null" class="btn-ghost btn-icon"><x-icon name="x"/></button>
+                        </div>
+                        <p class="label mt-4" x-text="scoreModal.type === 'own_goal' ? 'Quem fez contra?' : 'Quem?'"></p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <template x-for="m in membersOf(authorTeam())" :key="m.id">
+                                <button type="button" @click="scorer = scorer === m.id ? '' : m.id" class="chip justify-start" :class="scorer === m.id && 'chip-on'"><span class="truncate" x-text="m.name"></span></button>
+                            </template>
+                        </div>
+                        <template x-if="scoreModal.type === 'score'">
+                            <div>
+                                <p class="label mt-4">Assistência (opcional)</p>
+                                <div class="grid grid-cols-2 gap-1.5">
+                                    <template x-for="m in membersOf(scoreModal.teamId).filter(x => x.id !== scorer)" :key="m.id">
+                                        <button type="button" @click="assist = assist === m.id ? '' : m.id" class="chip justify-start" :class="assist === m.id && 'chip-on'"><span class="truncate" x-text="m.name"></span></button>
+                                    </template>
+                                </div>
+                                @if($isBasket)
+                                    <p class="label mt-4">Pontos</p>
+                                    <div class="grid grid-cols-3 gap-1.5">@foreach([1, 2, 3] as $v)<button type="button" @click="playValue = {{ $v }}" class="chip justify-center" :class="playValue === {{ $v }} && 'chip-on'">{{ $v }} pt{{ $v > 1 ? 's' : '' }}</button>@endforeach</div>
+                                @endif
+                            </div>
+                        </template>
+                        <template x-if="scoreModal.type === 'highlight'">
+                            <div><label class="label mt-4" for="note">Descrição</label><input id="note" x-model="playNote" maxlength="200" placeholder="Ex.: Gol de bicicleta!" class="input"></div>
+                        </template>
+                        <button type="button" @click="savePlay()" :disabled="busy" class="btn-accent btn-lg mt-5 w-full">Registrar</button>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+</x-layouts.app>

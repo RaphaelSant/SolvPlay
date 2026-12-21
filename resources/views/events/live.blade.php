@@ -1,0 +1,81 @@
+<x-layouts.app :title="'Ao vivo — '.$event->title">
+    <div x-data="liveBoard({ url: @js(route('events.live.data', $event)) })" class="mx-auto max-w-3xl space-y-5">
+        <div class="flex items-center justify-between">
+            <div>
+                <a href="{{ route('events.show', $event) }}" class="text-xs font-semibold text-primary">← {{ $event->title }}</a>
+                <h1 class="mt-1 flex items-center gap-2 text-xl"><span class="live-dot"></span> Placar ao vivo</h1>
+            </div>
+            <span class="mono text-[11px] text-muted" x-show="s" x-text="'Atualizado ' + new Date(s?.updated_at).toLocaleTimeString('pt-BR')"></span>
+        </div>
+
+        <template x-if="!s"><div class="h-48 animate-pulse rounded-3xl bg-white"></div></template>
+
+        <template x-if="s && s.report_url">
+            <a :href="s.report_url" class="card card-pad flex items-center gap-3 bg-gradient-to-r from-accent to-accent-600 text-white"><span class="text-3xl">🏆</span><span class="flex-1"><span class="block font-semibold">Evento finalizado!</span><span class="text-sm text-white/85">Veja o relatório com artilheiro e curiosidades.</span></span><x-icon name="chevron-right"/></a>
+        </template>
+
+        <template x-if="s && s.current">
+            <section class="card overflow-hidden" :class="flash && 'ring-4 ring-accent/40'">
+                <div class="flex items-center justify-between bg-deep px-4 py-2 text-xs text-white/80">
+                    <span class="mono" x-text="'JOGO ' + s.current.sequence"></span>
+                    <span class="flex items-center gap-1.5 font-semibold" :class="s.current.status === 'live' && 'text-accent'"><span x-show="s.current.status === 'live'" class="live-dot"></span><span x-text="s.current.status_label"></span></span>
+                </div>
+                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 p-5 sm:p-8">
+                    <div class="text-center"><span class="mx-auto block size-4 rounded-full" :style="`background:${s.current.home.color}`"></span><p class="mt-2 text-sm font-semibold sm:text-base" x-text="s.current.home.name"></p></div>
+                    <p class="mono text-5xl font-semibold tabular-nums sm:text-7xl" :class="flash && 'animate-pop'"><span x-text="s.current.home.score"></span><span class="mx-2 text-muted/40">:</span><span x-text="s.current.away.score"></span></p>
+                    <div class="text-center"><span class="mx-auto block size-4 rounded-full" :style="`background:${s.current.away.color}`"></span><p class="mt-2 text-sm font-semibold sm:text-base" x-text="s.current.away.name"></p></div>
+                </div>
+                <ul class="max-h-48 space-y-1 overflow-y-auto border-t border-line px-4 py-3 text-sm" x-show="s.current.plays.length">
+                    <template x-for="p in [...s.current.plays].reverse()" :key="p.id">
+                        <li class="flex items-center gap-2" :class="p.team_id === s.current.away.id && 'flex-row-reverse text-right'">
+                            <span x-text="{score:'⚽',own_goal:'🙃',highlight:'🎬',save:'🧤',card:'🟨'}[p.type]"></span>
+                            <span><b x-text="p.player || 'Sem autor'"></b><span class="text-muted" x-show="p.assist" x-text="' (assist. ' + p.assist + ')'"></span><span class="text-muted" x-show="p.type === 'own_goal'"> (contra)</span></span>
+                        </li>
+                    </template>
+                </ul>
+            </section>
+        </template>
+
+        <template x-if="s && !s.current && !s.report_url">
+            <x-empty icon="clock" title="Aguardando o próximo jogo" text="Assim que o organizador iniciar, o placar aparece aqui automaticamente." class="card"/>
+        </template>
+
+        <div class="grid gap-5 md:grid-cols-2" x-show="s">
+            <section class="card card-pad">
+                <h2 class="text-base">Classificação</h2>
+                <table class="table mt-3">
+                    <thead><tr><th>Time</th><th class="text-center">J</th><th class="text-center">V</th><th class="text-center">SG</th><th class="text-center">P</th></tr></thead>
+                    <tbody>
+                        <template x-for="(t, i) in s?.table || []" :key="t.id">
+                            <tr><td><span class="mr-1.5 inline-block size-2.5 rounded-full" :style="`background:${t.color}`"></span><span class="font-medium" x-text="t.name"></span></td>
+                                <td class="mono text-center" x-text="t.played"></td><td class="mono text-center" x-text="t.wins"></td><td class="mono text-center" x-text="t.gd"></td><td class="mono text-center font-semibold" x-text="t.points"></td></tr>
+                        </template>
+                    </tbody>
+                </table>
+            </section>
+            <section class="card card-pad">
+                <h2 class="text-base">Artilharia</h2>
+                <ul class="mt-3 space-y-2">
+                    <template x-for="p in (s?.players || []).filter(p => p.scores > 0).sort((a,b) => b.scores - a.scores).slice(0, 6)" :key="p.id">
+                        <li class="flex items-center gap-2 text-sm"><span class="size-2.5 rounded-full" :style="`background:${p.color}`"></span><span class="flex-1 font-medium" x-text="p.name"></span><span class="mono font-semibold" x-text="p.scores"></span></li>
+                    </template>
+                    <li x-show="!(s?.players || []).some(p => p.scores > 0)" class="text-sm text-muted">Ninguém marcou ainda.</li>
+                </ul>
+            </section>
+        </div>
+
+        <section class="card card-pad" x-show="finished.length">
+            <h2 class="text-base">Jogos encerrados</h2>
+            <ul class="mt-3 divide-y divide-line">
+                <template x-for="g in finished" :key="g.id">
+                    <li class="grid grid-cols-[2rem_1fr_auto_1fr] items-center gap-2 py-2 text-sm">
+                        <span class="mono text-xs text-muted" x-text="'#' + g.sequence"></span>
+                        <span class="truncate text-right" :class="g.result === 'home' && 'font-semibold'" x-text="g.home.name"></span>
+                        <span class="mono rounded-lg bg-surface px-2 py-0.5 font-semibold" x-text="g.home.score + ' x ' + g.away.score"></span>
+                        <span class="truncate" :class="g.result === 'away' && 'font-semibold'" x-text="g.away.name"></span>
+                    </li>
+                </template>
+            </ul>
+        </section>
+    </div>
+</x-layouts.app>

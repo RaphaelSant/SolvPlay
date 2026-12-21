@@ -1,0 +1,17 @@
+# Serve a aplicação a partir de public/ quando o projeto fica na raiz do site
+# (ex.: HostGator com o projeto em public_html) ou numa subpasta (WAMP).
+# Nada fora de public/ (.env, vendor, storage...) fica acessível pela web.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # WAMP local: /solvplay ou /SolvPlay sem "public" -> URL canônica (o roteador diferencia maiúsculas)
+    RewriteCond %{REQUEST_URI} ^/solvplay(/|$) [NC]
+    RewriteRule ^(?:public/?)?(.*)$ /SolvPlay/public/$1 [R=302,L]
+
+    # Produção: reescrita interna para public/
+    RewriteCond %{REQUEST_URI} !(^|/)public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

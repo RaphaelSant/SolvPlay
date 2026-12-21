@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Http\Controllers\Organizer;
+
+use App\Http\Controllers\Controller;
+use App\Models\Event;
+use App\Models\Game;
+use App\Models\GameEvent;
+use App\Services\EventReportService;
+use App\Services\GameService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+
+class GameController extends Controller
+{
+    use Concerns;
+
+    public function __construct(private GameService $games) {}
+
+    public function round(Request $request, Event $event)
+    {
+        Gate::authorize('manage', $event);
+        $d = $request->validate([
+            'format' => ['required', 'in:round_robin,single'],
+            'home_team_id' => ['nullable', 'integer'],
+            'away_team_id' => ['nullable', 'integer'],
+        ]);
+        $round = $this->games->createRound($event, $d['format'], $d['home_team_id'] ?? null, $d['away_team_id'] ?? null);
+
+        return $this->done($event, "Rodada {$round->number} criada com {$round->games()->count()} jogo(s).");
+    }
+
+    public function next(Event $event)
+    {
+        Gate::authorize('manage', $event);
+        $g = $this->games->nextWinnerStays($event)->load(['homeTeam', 'awayTeam']);
+
+        return $this->done($event, "Jogo {$g->sequence}: {$g->homeTeam->name} x {$g->awayTeam->name}.");
+    }
+
+    public function start(Game $game)
+    {
+        Gate::authorize('manage', $game->event);
+        $this->games->start($game);
+
+        return $this->done($game->event, 'Bola rolando! ⏱️');
+    }
+
+    public function play(Request $request, Game $game)
+    {
+        Gate::authorize('manage', $game->event);
+        $d = $request->validate([
+            'type' => ['required', Rule::in(GameEvent::TYPES)],
+            'team_id' => ['required', 'integer'],
+            'participant_id' => ['nullable', 'integer'],
+            'assist_participant_id' => ['nullable', 'integer'],
+            'value' => ['nullable', 'integer', 'between:1,3'],
+            'minute' => ['nullable', 'integer', 'between:0,600'],
+            'note' => ['nullable', 'string', 'max:200'],
+        ]);
+        $play = $this->games->addPlay($game, $d, auth()->id());
+
+        $msg = match ($play->type) {
+            'score' => ucfirst($game->event->sport->score_label).' registrado!',
+            'own_goal' => 'Gol contra registrado.',
+            'highlight' => 'Lance de destaque salvo. 🎬',
+            'save' => 'Defesa registrada. 🧤',
+            'card' => 'Cartão registrado.',
+            default => 'Lance registrado.',
+        };
+
+        return $this->done($game->event, $msg);
+    }
+
+    public function removePlay(GameEvent $play)
+    {
+        $event = $play->game->event;
+        Gate::authorize('manage', $event);
+        $this->games->removePlay($play);
+
+        return $this->done($event, 'Lance removido.');
+    }
+
+    public function finish(Game $game)
+    {
+        Gate::authorize('manage', $game->event);
+        $g = $this->games->finish($game)->load(['homeTeam', 'awayTeam', 'winnerTeam']);
+        $msg = $g->result === 'draw' ? "Empate em {$g->home_score} x {$g->away_score}." : "Vitória do {$g->winnerTeam->name}! ({$g->home_score} x {$g->away_score})";
+
+        return $this->done($game->event, $msg);
+    }
+
+    public function reopen(Game $game)
+    {
+        Gate::authorize('manage', $game->event);
+        $this->games->reopen($game);
+
+        return $this->done($game->event, 'Jogo reaberto para correções.');
+    }
+
+    public function destroy(Game $game)
+    {
+        $event = $game->event;
+        Gate::authorize('manage', $event);
+        $this->games->deleteGame($game);
+
+        return $this->done($event, 'Jogo removido.');
+    }
+
+    public function finishEvent(Event $event)
+    {
+        Gate::authorize('manage', $event);
+        $this->games->finishEvent($event);
+        $event->load('report');
+
+        if (request()->expectsJson()) {
+            return response()->json(['message' => 'Evento finalizado!', 'redirect' => route('reports.show', $event->report)]);
+        }
+
+        return redirect()->route('reports.show', $event->report)->with('success', 'Evento finalizado! Confira o relatório. 🏆');
+    }
+
+    public function regenerateReport(Event $event, EventReportService $reports)
+    {
+        Gate::authorize('manage', $event);
+        abort_unless($event->status->value === 'finished', 422);
+        $report = $reports->generate($event);
+
+        return redirect()->route('reports.show', $report)->with('success', 'Relatório atualizado.');
+    }
+}

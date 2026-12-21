@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Controllers\Organizer;
+
+use App\Enums\ParticipantStatus;
+use App\Enums\TeamMode;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\EventController as PublicEventController;
+use App\Models\Event;
+use App\Services\MatchStatsService;
+use App\Services\PlanFeatureService;
+use App\Services\TeamBuilderService;
+use Illuminate\Support\Facades\Gate;
+
+class ManageController extends Controller
+{
+    public function show(Event $event, MatchStatsService $stats, PlanFeatureService $plans)
+    {
+        Gate::authorize('manage', $event);
+        $event->load(['sport', 'venue', 'report']);
+
+        return view('organizer.events.manage', [
+            'event' => $event,
+            'state' => self::buildState($event, $stats),
+            'canBalanced' => $plans->can($event->organizer, 'balanced_draw'),
+            'canExport' => $plans->can($event->organizer, 'export_stats'),
+            'modes' => TeamMode::cases(),
+        ]);
+    }
+
+    public function state(Event $event, MatchStatsService $stats)
+    {
+        Gate::authorize('manage', $event);
+
+        return response()->json(self::buildState($event, $stats));
+    }
+
+    public static function buildState(Event $event, MatchStatsService $stats): array
+    {
+        $event->loadMissing('sport');
+        $teamOf = [];
+        foreach ($event->teams()->with('members')->get() as $t) {
+            foreach ($t->members as $m) {
+                $teamOf[$m->id] = $t->id;
+            }
+        }
+        $participants = $event->participants()->with('user:id,name,avatar_path')
+            ->orderByRaw('arrival_order is null, arrival_order')->orderBy('created_at')->get();
+
+        $builder = app(TeamBuilderService::class);
+        $eligible = $builder->eligible($event)->count();
+
+        return [
+            'event' => [
+                'status' => $event->status->value, 'status_label' => $event->status->label(),
+                'teams_locked' => $event->teams_locked, 'team_mode' => $event->team_mode?->value,
+                'max' => $event->max_participants, 'occupied' => $event->occupiedSlots(),
+                'players_per_team' => $event->players_per_team,
+                'suggested_teams' => $builder->suggestedTeamCount($event, max(2, $eligible)),
+                'eligible' => $eligible,
+            ],
+            'participants' => $participants->map(fn ($p) => [
+                'id' => $p->id, 'name' => $p->display_name, 'short' => $p->short_name, 'guest' => (bool) $p->guest_name,
+                'user_url' => $p->user_id ? route('players.show', $p->user_id) : null,
+                'status' => $p->status->value, 'status_label' => $p->status->label(), 'status_color' => $p->status->color(),
+                'checked_in' => (bool) $p->checked_in_at, 'arrival_order' => $p->arrival_order,
+                'checked_in_at' => $p->checked_in_at?->format('H:i'), 'rating' => $p->rating,
+                'team_id' => $teamOf[$p->id] ?? null,
+            ])->values(),
+            'teams' => $event->teams()->with('members')->get()->map(fn ($t) => [
+                'id' => $t->id, 'name' => $t->name, 'color' => $t->color,
+                'members' => $t->members->map(fn ($m) => ['id' => $m->id, 'name' => $m->short_name, 'arrival_order' => $m->arrival_order, 'rating' => $m->rating])->values(),
+            ])->values(),
+            'live' => PublicEventController::liveState($event, $stats),
+            'queue' => $event->teams_locked ? app(\App\Services\GameService::class)->waitingQueue($event) : [],
+        ];
+    }
+
+    public function exportCsv(Event $event, MatchStatsService $stats, PlanFeatureService $plans)
+    {
+        Gate::authorize('manage', $event);
+        abort_unless($plans->can($event->organizer, 'export_stats'), 403, 'Exportação disponível nos planos pagos.');
+        $s = $stats->eventStats($event);
+
+        return response()->streamDownload(function () use ($s) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // BOM para Excel
+            fputcsv($out, ['Jogador', 'Time', 'Jogos', 'Vitórias', 'Empates', 'Derrotas', 'Pontos/Gols', 'Assistências', 'Gols contra', 'Destaques', 'Defesas', 'Aproveitamento %', 'Índice'], ';');
+            foreach ($s['players'] as $p) {
+                fputcsv($out, array_map(fn ($v) => is_string($v) && preg_match('/^[=+\-@]/', $v) ? "'".$v : $v, // evita injeção de fórmula
+                    [$p['name'], $p['team'], $p['games'], $p['wins'], $p['draws'], $p['losses'], $p['scores'], $p['assists'], $p['own_goals'], $p['highlights'], $p['saves'], $p['win_rate'], $p['performance']]), ';');
+            }
+            fclose($out);
+        }, 'estatisticas-'.$event->uuid.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}

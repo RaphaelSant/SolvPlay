@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\GameStatus;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Game extends Model
+{
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => GameStatus::class,
+            'started_at' => 'datetime',
+            'finished_at' => 'datetime',
+        ];
+    }
+
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class);
+    }
+
+    public function round(): BelongsTo
+    {
+        return $this->belongsTo(Round::class);
+    }
+
+    public function homeTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'home_team_id');
+    }
+
+    public function awayTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'away_team_id');
+    }
+
+    public function winnerTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'winner_team_id');
+    }
+
+    public function plays(): HasMany
+    {
+        return $this->hasMany(GameEvent::class)->orderBy('id');
+    }
+
+    public function loserTeamId(): ?int
+    {
+        return match ($this->result) {
+            'home' => $this->away_team_id,
+            'away' => $this->home_team_id,
+            default => null,
+        };
+    }
+
+    public function involves(int $teamId): bool
+    {
+        return in_array($teamId, [$this->home_team_id, $this->away_team_id], true);
+    }
+
+    public function opponentOf(int $teamId): ?int
+    {
+        return $teamId === $this->home_team_id ? $this->away_team_id : ($teamId === $this->away_team_id ? $this->home_team_id : null);
+    }
+}
