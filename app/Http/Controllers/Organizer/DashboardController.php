@@ -18,12 +18,15 @@ class DashboardController extends Controller
         $active = (clone $events)->whereIn('status', ['open', 'full', 'in_progress'])->orderBy('starts_at')->get();
         $past = (clone $events)->whereIn('status', ['finished', 'cancelled'])->latest('starts_at')->limit(12)->get();
 
+        $helping = $user->managedEvents()->with(['sport', 'venue'])->withOccupancy()
+            ->whereIn('status', ['open', 'full', 'in_progress'])->orderBy('starts_at')->get();
         $eventIds = $user->organizedEvents()->pluck('id');
         $plan = $plans->effectivePlan($user);
 
         return view('organizer.dashboard', [
             'active' => $active,
             'past' => $past,
+            'helping' => $helping,
             'plan' => $plan,
             'kpis' => [
                 'events_total' => $eventIds->count(),

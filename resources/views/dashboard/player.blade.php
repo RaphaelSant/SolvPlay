@@ -14,6 +14,24 @@
         <x-stat label="Aproveitamento" :value="$career['win_rate'].'%'" icon="chart" tone="green" :hint="$career['assists'].' assistências'"/>
     </div>
 
+    @if($helping->isNotEmpty())
+        <section class="mt-6">
+            <h2 class="mb-3 text-lg">Você ajuda a organizar</h2>
+            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                @foreach($helping as $e)
+                    <x-event-card :event="$e" :href="route('organizer.events.manage', $e)">
+                        <x-slot:meta>
+                            <div class="flex items-center gap-2 text-xs">
+                                <x-badge color="blue">Co-organizador</x-badge>
+                                <span class="font-semibold text-primary">Gerenciar →</span>
+                            </div>
+                        </x-slot:meta>
+                    </x-event-card>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <div class="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section>
             <h2 class="mb-3 text-lg">Próximas partidas</h2>

@@ -25,6 +25,7 @@ class EventRequest extends FormRequest
             'end_time' => ['nullable', 'date_format:H:i'],
             'max_participants' => ['required', 'integer', 'min:2', 'max:200'],
             'players_per_team' => ['required', 'integer', 'min:1', 'max:30'],
+            'game_minutes' => ['nullable', 'integer', 'between:1,90'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'skill_level' => ['required', 'in:all,beginner,intermediate,advanced'],
             'visibility' => ['required', 'in:public,private'],
@@ -49,6 +50,6 @@ class EventRequest extends FormRequest
     public function attributes(): array
     {
         return ['sport_id' => 'modalidade', 'title' => 'título', 'date' => 'data', 'start_time' => 'horário de início',
-            'max_participants' => 'limite de participantes', 'players_per_team' => 'jogadores por time', 'venue_name' => 'nome do local'];
+            'max_participants' => 'limite de participantes', 'players_per_team' => 'jogadores por time', 'game_minutes' => 'duração de cada jogo', 'venue_name' => 'nome do local'];
     }
 }

@@ -25,6 +25,12 @@
                     <p class="mono text-5xl font-semibold tabular-nums sm:text-7xl" :class="flash && 'animate-pop'"><span x-text="s.current.home.score"></span><span class="mx-2 text-muted/40">:</span><span x-text="s.current.away.score"></span></p>
                     <div class="text-center"><span class="mx-auto block size-4 rounded-full" :style="`background:${s.current.away.color}`"></span><p class="mt-2 text-sm font-semibold sm:text-base" x-text="s.current.away.name"></p></div>
                 </div>
+                <div class="-mt-2 pb-4 text-center sm:-mt-4 sm:pb-6" x-show="s.current.status !== 'scheduled' || s.current.timer.duration">
+                    <p class="mono inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-2xl font-semibold tabular-nums sm:text-4xl" :class="timeUp ? 'animate-pulse bg-red-50 text-red-600' : (clock?.paused ? 'bg-surface text-muted' : 'bg-surface text-ink')">
+                        <x-icon name="clock" class="size-5 sm:size-7"/><span x-text="clockText"></span>
+                    </p>
+                    <p class="mt-1 text-xs font-semibold" x-show="timeUp || clock?.paused" :class="timeUp ? 'text-red-600' : 'text-muted'" x-text="timeUp ? 'Tempo esgotado' : 'Pausado'"></p>
+                </div>
                 <ul class="max-h-48 space-y-1 overflow-y-auto border-t border-line px-4 py-3 text-sm" x-show="s.current.plays.length">
                     <template x-for="p in [...s.current.plays].reverse()" :key="p.id">
                         <li class="flex items-center gap-2" :class="p.team_id === s.current.away.id && 'flex-row-reverse text-right'">

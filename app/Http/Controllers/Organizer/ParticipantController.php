@@ -28,7 +28,7 @@ class ParticipantController extends Controller
     public function self(Event $event)
     {
         Gate::authorize('manage', $event);
-        $this->service->addOrganizer($event);
+        $this->service->addOrganizer($event, auth()->id());
 
         return $this->done($event, 'Você foi incluído na lista.');
     }

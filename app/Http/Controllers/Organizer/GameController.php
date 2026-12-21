@@ -47,6 +47,20 @@ class GameController extends Controller
         return $this->done($game->event, 'Bola rolando! ⏱️');
     }
 
+    public function timer(Request $request, Game $game)
+    {
+        Gate::authorize('manage', $game->event);
+        $action = $request->validate(['action' => ['required', 'in:pause,resume,add,sub']])['action'];
+        $this->games->timer($game, $action);
+
+        return $this->done($game->event, match ($action) {
+            'pause' => 'Cronômetro pausado.',
+            'resume' => 'Cronômetro retomado.',
+            'add' => '+1 minuto.',
+            'sub' => '−1 minuto.',
+        });
+    }
+
     public function play(Request $request, Game $game)
     {
         Gate::authorize('manage', $game->event);

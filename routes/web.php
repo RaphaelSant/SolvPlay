@@ -102,6 +102,18 @@ Route::middleware('auth')->group(function () {
         Route::put('/partidas/{event}', [Organizer\EventController::class, 'update'])->name('events.update');
         Route::post('/partidas/{event}/cancelar', [Organizer\EventController::class, 'cancel'])->name('events.cancel');
         Route::post('/partidas/{event}/duplicar', [Organizer\EventController::class, 'duplicate'])->name('events.duplicate');
+    });
+
+    /*
+    |----------------------------------------------------------------------
+    | Operação da partida — dono ou co-organizador (qualquer papel).
+    | Cada ação é protegida pela policy `manage` (ou `own`) do evento.
+    |----------------------------------------------------------------------
+    */
+    Route::prefix('organizador')->name('organizer.')->group(function () {
+        // co-organizadores
+        Route::post('/partidas/{event}/organizadores', [Organizer\ManagerController::class, 'store'])->middleware('throttle:20,1')->name('managers.store');
+        Route::delete('/partidas/{event}/organizadores/{user}', [Organizer\ManagerController::class, 'destroy'])->name('managers.destroy');
 
         Route::get('/partidas/{event}/gerenciar', [Organizer\ManageController::class, 'show'])->name('events.manage');
         Route::get('/partidas/{event}/estado', [Organizer\ManageController::class, 'state'])->name('events.state');
@@ -123,6 +135,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/partidas/{event}/rodadas', [Organizer\GameController::class, 'round'])->name('games.round');
         Route::post('/partidas/{event}/proximo-jogo', [Organizer\GameController::class, 'next'])->name('games.next');
         Route::post('/jogos/{game}/iniciar', [Organizer\GameController::class, 'start'])->name('games.start');
+        Route::post('/jogos/{game}/cronometro', [Organizer\GameController::class, 'timer'])->name('games.timer');
         Route::post('/jogos/{game}/lances', [Organizer\GameController::class, 'play'])->name('games.play');
         Route::delete('/lances/{play}', [Organizer\GameController::class, 'removePlay'])->name('games.play.destroy');
         Route::post('/jogos/{game}/encerrar', [Organizer\GameController::class, 'finish'])->name('games.finish');

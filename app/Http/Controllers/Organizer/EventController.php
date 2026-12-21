@@ -60,7 +60,7 @@ class EventController extends Controller
 
     public function edit(Event $event)
     {
-        Gate::authorize('manage', $event);
+        Gate::authorize('own', $event);
         abort_unless($event->isEditable(), 403, 'Partida finalizada ou cancelada não pode ser editada.');
 
         return view('organizer.events.form', [
@@ -75,7 +75,7 @@ class EventController extends Controller
 
     public function update(EventRequest $request, Event $event)
     {
-        Gate::authorize('manage', $event);
+        Gate::authorize('own', $event);
         abort_unless($event->isEditable(), 403);
         $data = $request->validated();
         $this->assertVisibility($event->organizer, $data['visibility']);
@@ -99,7 +99,7 @@ class EventController extends Controller
 
     public function cancel(Event $event)
     {
-        Gate::authorize('manage', $event);
+        Gate::authorize('own', $event);
         if (in_array($event->status, [EventStatus::Finished, EventStatus::Cancelled], true)) {
             throw new DomainRuleException('Esta partida não pode ser cancelada.');
         }
@@ -113,7 +113,7 @@ class EventController extends Controller
 
     public function duplicate(Event $event)
     {
-        Gate::authorize('manage', $event);
+        Gate::authorize('own', $event);
 
         return redirect()->route('organizer.events.create', ['from' => $event->uuid]);
     }
@@ -150,6 +150,7 @@ class EventController extends Controller
             'description' => $d['description'] ?? null, 'rules' => $d['rules'] ?? null,
             'starts_at' => $starts, 'ends_at' => $ends,
             'max_participants' => $d['max_participants'], 'players_per_team' => $d['players_per_team'],
+            'game_minutes' => $d['game_minutes'] ?? null,
             'price_cents' => Money::toCents($d['price'] ?? 0), 'skill_level' => $d['skill_level'],
             'visibility' => $d['visibility'], 'auto_approve' => (bool) ($d['auto_approve'] ?? false),
             'lat' => $venue->lat, 'lng' => $venue->lng,

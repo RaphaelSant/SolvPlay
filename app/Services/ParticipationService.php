@@ -147,11 +147,11 @@ class ParticipationService
     }
 
     /** Adiciona o próprio organizador à lista. */
-    public function addOrganizer(Event $event): EventParticipant
+    public function addOrganizer(Event $event, ?int $userId = null): EventParticipant
     {
-        return DB::transaction(function () use ($event) {
+        return DB::transaction(function () use ($event, $userId) {
             $event = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
-            $p = EventParticipant::firstOrNew(['event_id' => $event->id, 'user_id' => $event->organizer_id]);
+            $p = EventParticipant::firstOrNew(['event_id' => $event->id, 'user_id' => $userId ?? $event->organizer_id]);
             if ($p->exists && in_array($p->status->value, PS::occupying(), true)) {
                 return $p;
             }

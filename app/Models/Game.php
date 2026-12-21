@@ -17,6 +17,7 @@ class Game extends Model
             'status' => GameStatus::class,
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'paused_at' => 'datetime',
             'rotation' => 'array',
         ];
     }
@@ -58,6 +59,23 @@ class Game extends Model
             'away' => $this->home_team_id,
             default => null,
         };
+    }
+
+    /** Tempo de bola rolando, em segundos, descontando pausas. */
+    public function elapsedSeconds(): int
+    {
+        if (! $this->started_at) {
+            return 0;
+        }
+        $until = $this->paused_at ?? $this->finished_at ?? now();
+
+        return max(0, (int) $this->started_at->diffInSeconds($until, false) - (int) $this->paused_seconds);
+    }
+
+    /** Segundos restantes (negativo = acréscimo). Null quando o jogo não tem cronômetro. */
+    public function remainingSeconds(): ?int
+    {
+        return $this->duration_seconds ? $this->duration_seconds - $this->elapsedSeconds() : null;
     }
 
     public function involves(int $teamId): bool

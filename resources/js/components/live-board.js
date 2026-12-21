@@ -1,4 +1,5 @@
 import { api, poll } from '../http';
+import { clockOf, formatClock } from '../timer';
 
 /** Placar público ao vivo (jogadores e torcida). */
 export default (config) => ({
@@ -6,13 +7,27 @@ export default (config) => ({
     flash: false,
     _last: null,
     _stop: null,
+    receivedAt: Date.now(),
+    now: Date.now(),
+    _tick: null,
 
     async init() {
         await this.load();
         this._stop = poll(() => this.load(), 5000);
+        this._tick = setInterval(() => (this.now = Date.now()), 500);
     },
     destroy() {
         this._stop?.();
+        clearInterval(this._tick);
+    },
+    get clock() {
+        return clockOf(this.s?.current?.timer, this.receivedAt, this.now);
+    },
+    get clockText() {
+        return formatClock(this.clock);
+    },
+    get timeUp() {
+        return this.s?.current?.status === 'live' && !!this.clock?.over;
     },
     async load() {
         const data = await api(config.url);
@@ -23,6 +38,7 @@ export default (config) => ({
         }
         this._last = sig;
         this.s = data;
+        this.receivedAt = Date.now();
     },
     get finished() {
         return (this.s?.games || []).filter((g) => g.status === 'finished').reverse();

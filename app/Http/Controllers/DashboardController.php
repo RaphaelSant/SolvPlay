@@ -21,10 +21,14 @@ class DashboardController extends Controller
             ->whereHas('event', fn ($q) => $q->where('status', 'finished'))
             ->latest('updated_at')->limit(10)->get();
 
+        $helping = $user->managedEvents()->with(['sport', 'venue'])->withOccupancy()
+            ->whereIn('status', ['open', 'full', 'in_progress'])->orderBy('starts_at')->get();
+
         return view('dashboard.player', [
             'user' => $user,
             'upcoming' => $upcoming,
             'history' => $history,
+            'helping' => $helping,
             'career' => $stats->careerStats($user),
         ]);
     }

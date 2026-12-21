@@ -52,6 +52,8 @@ class EventController extends Controller
         $mapGame = fn ($g) => [
             'id' => $g->id, 'sequence' => $g->sequence, 'round_id' => $g->round_id, 'status' => $g->status->value,
             'status_label' => $g->status->label(), 'result' => $g->result,
+            'timer' => ['duration' => $g->duration_seconds, 'elapsed' => $g->elapsedSeconds(),
+                'running' => $g->status->value === 'live' && ! $g->paused_at, 'paused' => (bool) $g->paused_at],
             'home' => ['id' => $g->home_team_id, 'name' => $g->homeTeam->name, 'color' => $g->homeTeam->color, 'score' => $g->home_score],
             'away' => ['id' => $g->away_team_id, 'name' => $g->awayTeam->name, 'color' => $g->awayTeam->color, 'score' => $g->away_score],
             'plays' => $g->plays->map(fn ($p) => [

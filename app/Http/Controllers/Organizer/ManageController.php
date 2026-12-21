@@ -49,6 +49,7 @@ class ManageController extends Controller
 
         $builder = app(TeamBuilderService::class);
         $eligible = $builder->eligible($event)->count();
+        $me = auth()->user();
 
         return [
             'event' => [
@@ -72,8 +73,22 @@ class ManageController extends Controller
                 'members' => $t->members->map(fn ($m) => ['id' => $m->id, 'name' => $m->short_name, 'arrival_order' => $m->arrival_order, 'rating' => $m->rating])->values(),
             ])->values(),
             'live' => PublicEventController::liveState($event, $stats),
+            'organization' => [
+                'owner' => $event->organizer()->value('name'),
+                'is_owner' => $me && Gate::forUser($me)->allows('own', $event),
+                'me' => $me?->id,
+                'managers' => $event->managers()->orderBy('event_managers.created_at')->get(['users.id', 'users.name', 'users.email'])
+                    ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => self::maskEmail($u->email)])->values(),
+            ],
             'queue' => $event->teams_locked ? app(\App\Services\GameService::class)->waitingQueue($event) : [],
         ];
+    }
+
+    private static function maskEmail(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+
+        return mb_substr($local, 0, 2).str_repeat('•', max(1, min(6, mb_strlen($local) - 2))).'@'.$domain;
     }
 
     public function exportCsv(Event $event, MatchStatsService $stats, PlanFeatureService $plans)

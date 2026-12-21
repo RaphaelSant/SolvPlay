@@ -1,4 +1,5 @@
 import { api, toast, poll } from '../http';
+import { clockOf, formatClock, alarm, unlockAudio } from '../timer';
 
 /**
  * Painel do organizador: participantes, check-in, times, rodadas e placar ao vivo.
@@ -11,6 +12,7 @@ export default (config) => ({
     busy: false,
     filter: 'all',
     guestName: '',
+    managerEmail: '',
     buildMode: config.state.event.team_mode || 'arrival',
     buildTeams: config.state.event.suggested_teams,
     roundFormat: 'single',
@@ -24,9 +26,16 @@ export default (config) => ({
     dragId: null,
     editingTeam: null,
     _stop: null,
+    receivedAt: Date.now(),
+    now: Date.now(),
+    _tick: null,
+    _alarmed: new Set(),
 
     init() {
         this._stop = poll(() => this.refresh(), 8000);
+        this._tick = setInterval(() => this.onTick(), 500);
+        // o 1º toque na página libera o som do apito
+        document.addEventListener('pointerdown', unlockAudio, { once: true });
         const fromHash = location.hash.replace('#', '');
         if (['participants', 'teams', 'games', 'stats'].includes(fromHash)) this.tab = fromHash;
         this.$watch('tab', (t) => history.replaceState(null, '', `#${t}`));
@@ -34,6 +43,12 @@ export default (config) => ({
 
     destroy() {
         this._stop?.();
+        clearInterval(this._tick);
+    },
+
+    setState(s) {
+        this.state = s;
+        this.receivedAt = Date.now();
     },
 
     url(name, id = null, action = null) {
@@ -42,7 +57,7 @@ export default (config) => ({
 
     async refresh() {
         if (this.busy || this.scoreModal) return;
-        this.state = await api(this.urls.state);
+        this.setState(await api(this.urls.state));
     },
 
     async act(url, body = {}, method = 'POST') {
@@ -50,7 +65,7 @@ export default (config) => ({
         this.busy = true;
         try {
             const res = await api(url, { method, body });
-            if (res.state) this.state = res.state;
+            if (res.state) this.setState(res.state);
             if (res.redirect) {
                 window.location = res.redirect;
                 return;
@@ -94,6 +109,17 @@ export default (config) => ({
     addGuest() {
         if (this.guestName.trim().length < 2) return toast('Informe o nome do avulso.', 'error');
         this.act(this.urls.guest, { name: this.guestName }).then(() => (this.guestName = ''));
+    },
+
+    // ---- Co-organizadores ---------------------------------------------------
+    addManager() {
+        if (!this.managerEmail.includes('@')) return toast('Informe o e-mail da pessoa.', 'error');
+        this.act(this.urls.managers, { email: this.managerEmail.trim() }).then((r) => r && (this.managerEmail = ''));
+    },
+    removeManager(m) {
+        const self = m.id === this.state.organization.me;
+        if (!confirm(self ? 'Sair da organização desta partida?' : `Remover ${m.name} da organização?`)) return;
+        this.act(this.url('managerDestroy', m.id), {}, 'DELETE');
     },
 
     // ---- Times -------------------------------------------------------------
@@ -167,7 +193,32 @@ export default (config) => ({
     removePlay(play) {
         if (confirm('Remover este lance?')) this.act(this.url('playDestroy', play.id), {}, 'DELETE');
     },
+    // ---- Cronômetro ---------------------------------------------------------
+    get clock() {
+        return clockOf(this.current?.timer, this.receivedAt, this.now);
+    },
+    get clockText() {
+        return formatClock(this.clock);
+    },
+    get timeUp() {
+        return this.current?.status === 'live' && !!this.clock?.over;
+    },
+    onTick() {
+        this.now = Date.now();
+        const g = this.current;
+        if (this.timeUp && !this._alarmed.has(g.id)) {
+            this._alarmed.add(g.id);
+            alarm();
+            toast(`Tempo esgotado no jogo ${g.sequence}!`, 'error');
+        }
+    },
+    timerAction(action) {
+        if (action === 'add' || action === 'sub') this._alarmed.delete(this.current?.id);
+        this.act(this.url('timer', this.current.id), { action });
+    },
+
     startGame(g) {
+        unlockAudio();
         this.act(this.url('start', g.id));
     },
     finishGame(g) {

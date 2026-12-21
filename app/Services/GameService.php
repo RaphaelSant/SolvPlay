@@ -135,6 +135,39 @@ class GameService
         return $game;
     }
 
+    /**
+     * Cronômetro do jogo em andamento: pausar, retomar e ajustar a duração (±1 min).
+     * Em jogo sem duração definida, `add` cria uma a partir do tempo já jogado.
+     */
+    public function timer(Game $game, string $action): Game
+    {
+        return DB::transaction(function () use ($game, $action) {
+            $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();
+            if ($game->status !== GameStatus::Live) {
+                throw new DomainRuleException('O cronômetro só funciona com o jogo em andamento.');
+            }
+            match ($action) {
+                'pause' => $game->paused_at ??= now(),
+                'resume' => $this->closePause($game),
+                'add' => $game->duration_seconds = ($game->duration_seconds ?? intdiv($game->elapsedSeconds(), 60) * 60) + 60,
+                'sub' => $game->duration_seconds = max(60, ($game->duration_seconds ?? 120) - 60),
+                default => throw new DomainRuleException('Ação inválida.'),
+            };
+            $game->save();
+
+            return $game;
+        });
+    }
+
+    /** Soma a pausa em andamento ao total pausado. */
+    private function closePause(Game $game): void
+    {
+        if ($game->paused_at) {
+            $game->paused_seconds += max(0, (int) $game->paused_at->diffInSeconds(now(), false));
+            $game->paused_at = null;
+        }
+    }
+
     /** Registra um lance. Pontuação atualiza o placar atomicamente. */
     public function addPlay(Game $game, array $data, ?int $userId = null): GameEvent
     {
@@ -177,7 +210,7 @@ class GameService
                 'assist_participant_id' => $type === 'score' ? $assistId : null,
                 'type' => $type,
                 'value' => $value,
-                'minute' => $data['minute'] ?? ($game->started_at ? (int) $game->started_at->diffInMinutes(now()) : null),
+                'minute' => $data['minute'] ?? ($game->started_at ? intdiv($game->elapsedSeconds(), 60) : null),
                 'note' => $data['note'] ?? null,
                 'created_by' => $userId,
             ]);
@@ -204,6 +237,7 @@ class GameService
     {
         return DB::transaction(function () use ($game) {
             $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();
+            $this->closePause($game);
             $result = $game->home_score <=> $game->away_score;
             $game->fill([
                 'status' => GameStatus::Finished,
@@ -240,7 +274,7 @@ class GameService
                     $this->moveMember($m['participant_id'], $m['to'], $m['from']);
                 }
             }
-            $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'finished_at' => null, 'rotation' => null]);
+            $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'finished_at' => null, 'rotation' => null, 'paused_at' => null]);
             $game->round->update(['status' => 'open']);
         });
 
@@ -291,6 +325,7 @@ class GameService
             'home_team_id' => $home,
             'away_team_id' => $away,
             'status' => GameStatus::Scheduled,
+            'duration_seconds' => $event->game_minutes ? $event->game_minutes * 60 : null,
         ]);
         $this->snapshotLineup($game);
 

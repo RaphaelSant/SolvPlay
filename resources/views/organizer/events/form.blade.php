@@ -44,6 +44,7 @@
                         <x-field label="Limite de participantes" name="max_participants" :hint="$maxParticipants ? 'Seu plano: até '.$maxParticipants : null"><input id="max_participants" type="number" name="max_participants" x-model.number="max" min="2" max="{{ $maxParticipants ?: 200 }}" required class="input mono"></x-field>
                     </div>
                     <p class="rounded-xl bg-surface px-3 py-2 text-xs text-muted" x-show="ppt > 0">≈ <b class="mono text-ink" x-text="Math.max(2, Math.floor(max / ppt))"></b> times completos de <span x-text="ppt"></span> <span x-show="max % ppt">+ <b class="mono text-ink" x-text="max % ppt"></b> reserva(s)</span></p>
+                    <x-field label="Duração de cada jogo (min)" name="game_minutes" hint="Cronômetro regressivo no painel e no telão. Deixe vazio para não usar."><input id="game_minutes" type="number" name="game_minutes" value="{{ old('game_minutes', $event->exists ? $event->game_minutes : ($event->game_minutes ?? 10)) }}" min="1" max="90" placeholder="Sem cronômetro" class="input mono"></x-field>
                     <div class="grid grid-cols-2 gap-3">
                         <x-field label="Valor por jogador (R$)" name="price" hint="0 = grátis. Combine o pagamento direto com a galera."><input id="price" type="number" step="0.5" min="0" name="price" value="{{ old('price', $event->price_cents ? $event->price_cents / 100 : 0) }}" class="input mono"></x-field>
                         <x-field label="Nível" name="skill_level">

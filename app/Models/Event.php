@@ -8,6 +8,7 @@ use App\Enums\TeamMode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -51,6 +52,12 @@ class Event extends Model
     public function organizer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'organizer_id');
+    }
+
+    /** Co-organizadores (ajudam a gerenciar esta partida). */
+    public function managers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'event_managers')->withPivot('added_by')->withTimestamps();
     }
 
     public function sport(): BelongsTo
@@ -103,6 +110,12 @@ class Event extends Model
     public function isOwnedBy(?User $user): bool
     {
         return $user && ($user->id === $this->organizer_id);
+    }
+
+    /** Dono ou co-organizador. */
+    public function isManagedBy(?User $user): bool
+    {
+        return $user && ($this->isOwnedBy($user) || $this->managers()->whereKey($user->id)->exists());
     }
 
     public function acceptsRequests(): bool

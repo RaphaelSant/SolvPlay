@@ -18,7 +18,11 @@
         'reopen' => route('organizer.games.reopen', $ph),
         'gameDestroy' => route('organizer.games.destroy', $ph),
         'finishEvent' => route('organizer.events.finish', $event),
+        'managers' => route('organizer.managers.store', $event),
+        'managerDestroy' => route('organizer.managers.destroy', [$event, $ph]),
+        'timer' => route('organizer.games.timer', $ph),
     ];
+    $isOwner = auth()->user()->can('own', $event);
     $scoreLabel = $event->sport->score_label;
     $isBasket = $event->sport->slug === 'basquete';
 @endphp
@@ -28,7 +32,11 @@
         {{-- Cabeçalho --}}
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
-                <a href="{{ route('organizer.dashboard') }}" class="text-xs font-semibold text-primary">← Painel do organizador</a>
+                @if(auth()->user()->isOrganizer() || auth()->user()->isSuperadmin())
+                    <a href="{{ route('organizer.dashboard') }}" class="text-xs font-semibold text-primary">← Painel do organizador</a>
+                @else
+                    <a href="{{ route('dashboard') }}" class="text-xs font-semibold text-primary">← Meu painel</a>
+                @endif
                 <h1 class="mt-1 flex items-center gap-2 text-xl sm:text-2xl"><span>{{ $event->sport->emoji }}</span><span class="line-clamp-2 sm:truncate">{{ $event->title }}</span></h1>
                 <p class="text-sm text-muted"><span class="capitalize">{{ $event->starts_at->translatedFormat('D, d/m') }}</span> · <span class="mono">{{ $event->starts_at->format('H:i') }}</span> · {{ $event->venue->name }}</p>
             </div>
@@ -36,7 +44,7 @@
                 <span class="badge ring-1 ring-inset bg-primary-50 text-primary ring-primary/15" x-text="state.event.status_label"></span>
                 <a href="{{ route('events.show', $event) }}" class="btn-outline btn-sm"><x-icon name="eye" class="size-4"/>Página</a>
                 <a href="{{ route('events.live', $event) }}" target="_blank" class="btn-outline btn-sm"><x-icon name="external" class="size-4"/>Telão</a>
-                @if($event->isEditable())
+                @if($isOwner && $event->isEditable())
                     <a href="{{ route('organizer.events.edit', $event) }}" class="btn-outline btn-sm"><x-icon name="edit" class="size-4"/>Editar</a>
                 @endif
                 @if($event->report)
@@ -123,6 +131,30 @@
                     <div class="flex gap-2"><input id="guest" x-model="guestName" maxlength="80" placeholder="Nome" class="input"><button class="btn-primary btn-icon" :disabled="busy" aria-label="Adicionar"><x-icon name="plus"/></button></div>
                 </form>
                 <button type="button" @click="act(urls.self)" class="btn-outline w-full"><x-icon name="user" class="size-4"/>Me incluir na lista</button>
+
+                {{-- Co-organizadores --}}
+                <div class="card">
+                    <div class="border-b border-line px-4 py-3">
+                        <p class="text-sm font-semibold">Organização</p>
+                        <p class="text-xs text-muted">Co-organizadores cuidam da lista, check-in, times e placar. Só o dono edita ou cancela a partida.</p>
+                    </div>
+                    <ul class="divide-y divide-line text-sm">
+                        <li class="flex items-center gap-2 px-4 py-2.5"><x-icon name="flag" class="size-4 shrink-0 text-accent"/><span class="min-w-0 flex-1 truncate font-medium" x-text="state.organization.owner"></span><span class="badge bg-accent/10 text-accent">Dono</span></li>
+                        <template x-for="m in state.organization.managers" :key="m.id">
+                            <li class="flex items-center gap-2 px-4 py-2.5">
+                                <x-icon name="user" class="size-4 shrink-0 text-primary"/>
+                                <span class="min-w-0 flex-1"><span class="block truncate font-medium" x-text="m.name"></span><span class="mono block truncate text-[11px] text-muted" x-text="m.email"></span></span>
+                                <button type="button" x-show="state.organization.is_owner" @click="removeManager(m)" :disabled="busy" class="text-muted hover:text-red-600" aria-label="Remover"><x-icon name="trash" class="size-4"/></button>
+                                <button type="button" x-show="!state.organization.is_owner && m.id === state.organization.me" @click="removeManager(m)" :disabled="busy" class="btn-ghost btn-sm text-red-600">Sair</button>
+                            </li>
+                        </template>
+                    </ul>
+                    <form x-show="state.organization.is_owner" @submit.prevent="addManager()" class="space-y-2 border-t border-line p-4">
+                        <label class="label" for="manager-email">Adicionar co-organizador</label>
+                        <div class="flex gap-2"><input id="manager-email" type="email" x-model="managerEmail" maxlength="190" placeholder="E-mail da conta no SolvPlay" class="input" autocomplete="off"><button class="btn-primary btn-icon" :disabled="busy" aria-label="Adicionar"><x-icon name="plus"/></button></div>
+                        <p class="text-[11px] text-muted">A pessoa precisa ter conta no SolvPlay. Ela recebe um aviso e o link do painel.</p>
+                    </form>
+                </div>
             </div>
         </section>
 
@@ -224,6 +256,16 @@
                                     <span class="mono" x-text="'JOGO ' + current.sequence"></span>
                                     <span class="flex items-center gap-1.5 font-semibold" :class="current.status === 'live' && 'text-accent'"><span x-show="current.status === 'live'" class="live-dot"></span><span x-text="current.status_label"></span></span>
                                 </div>
+                                <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-b px-4 py-3 transition" x-show="current.status !== 'scheduled' || current.timer.duration" :class="timeUp ? 'border-red-200 bg-red-50' : 'border-line'">
+                                    <p class="mono text-5xl font-semibold tabular-nums" :class="timeUp ? 'animate-pulse text-red-600' : (clock?.paused ? 'text-muted' : 'text-ink')"><span x-text="clockText"></span></p>
+                                    <div class="flex items-center gap-1" x-show="current.status === 'live'">
+                                        <button type="button" x-show="!clock?.paused" @click="timerAction('pause')" :disabled="busy" class="btn-outline btn-icon" aria-label="Pausar cronômetro"><x-icon name="pause" class="size-4"/></button>
+                                        <button type="button" x-show="clock?.paused" @click="timerAction('resume')" :disabled="busy" class="btn-primary btn-icon" aria-label="Retomar cronômetro"><x-icon name="play" class="size-4"/></button>
+                                        <button type="button" @click="timerAction('sub')" :disabled="busy" class="btn-ghost btn-sm mono">−1′</button>
+                                        <button type="button" @click="timerAction('add')" :disabled="busy" class="btn-ghost btn-sm mono">+1′</button>
+                                    </div>
+                                    <p class="w-full text-center text-xs font-semibold" x-show="timeUp || clock?.paused" :class="timeUp ? 'text-red-600' : 'text-muted'" x-text="timeUp ? 'Tempo esgotado — lance o último ponto e encerre o jogo' : 'Cronômetro pausado'"></p>
+                                </div>
                                 <div class="grid grid-cols-2 divide-x divide-line">
                                     <template x-for="side in ['home', 'away']" :key="side">
                                         <div class="p-4 text-center">
@@ -255,7 +297,7 @@
                                 <div class="flex gap-2 border-t border-line p-3">
                                     <button type="button" x-show="current.status === 'scheduled'" @click="startGame(current)" class="btn-primary flex-1"><x-icon name="play" class="size-4"/>Iniciar jogo</button>
                                     <button type="button" x-show="current.status === 'scheduled'" @click="deleteGame(current)" class="btn-ghost text-red-600"><x-icon name="trash" class="size-4"/></button>
-                                    <button type="button" x-show="current.status === 'live'" @click="finishGame(current)" :disabled="busy" class="btn-deep flex-1"><x-icon name="stop" class="size-4"/>Encerrar jogo</button>
+                                    <button type="button" x-show="current.status === 'live'" @click="finishGame(current)" :disabled="busy" class="flex-1" :class="timeUp ? 'btn-accent animate-pulse' : 'btn-deep'"><x-icon name="stop" class="size-4"/>Encerrar jogo</button>
                                 </div>
                             </div>
                         </template>
