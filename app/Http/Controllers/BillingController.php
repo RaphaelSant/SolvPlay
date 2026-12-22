@@ -81,7 +81,11 @@ class BillingController extends Controller
             // QR indisponível no momento: o link da fatura continua funcionando
         }
 
-        return view('billing.payment', ['payment' => $payment->load('plan'), 'pix' => $pix]);
+        // assinatura atual (de outro plano) continua até este pagamento ser confirmado
+        $current = $request->user()->subscriptions()->with('plan')->where('status', 'active')
+            ->when($payment->subscription_id, fn ($q) => $q->whereKeyNot($payment->subscription_id))->first();
+
+        return view('billing.payment', ['payment' => $payment->load('plan'), 'pix' => $pix, 'current' => $current]);
     }
 
     public function status(Request $request, Payment $payment)

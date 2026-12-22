@@ -19,6 +19,9 @@
 
                 <template x-if="paid"><div class="mt-5 rounded-2xl bg-emerald-50 p-5 text-center animate-pop"><p class="text-4xl">🎉</p><p class="mt-2 font-semibold text-emerald-700">Pagamento confirmado!</p><p class="text-sm text-emerald-700/80">Seus benefícios já estão ativos.</p></div></template>
 
+                @if($current)
+                    <p x-show="status === 'pending'" class="mt-4 rounded-xl bg-primary-50 p-3 text-xs text-primary">Sua assinatura atual ({{ $current->plan?->name }}) continua valendo até este pagamento ser confirmado. Se desistir, nada muda.</p>
+                @endif
                 <div x-show="status === 'pending'">
                     @if($pix)
                         <div class="mt-5 text-center">

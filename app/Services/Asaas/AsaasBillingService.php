@@ -82,12 +82,13 @@ class AsaasBillingService
             }
 
             if ($plan->kind === 'subscription') {
-                $active = $user->subscriptions()->whereIn('status', ['active', 'pending', 'overdue'])->first();
-                if ($active && $active->plan_id === $plan->id && $active->status === SubscriptionStatus::Active) {
+                if ($user->subscriptions()->where('plan_id', $plan->id)->where('status', SubscriptionStatus::Active->value)->exists()) {
                     throw new DomainRuleException('Você já possui uma assinatura ativa deste plano.');
                 }
-                if ($active) {
-                    $this->cancelSubscription($active, 'Troca de plano');
+                // Tentativas anteriores ainda não pagas são descartadas. A assinatura ativa
+                // continua valendo e só é cancelada quando a nova for paga (applyBenefits).
+                foreach ($user->subscriptions()->where('status', SubscriptionStatus::Pending->value)->get() as $old) {
+                    $this->cancelSubscription($old, 'Nova tentativa de contratação');
                 }
 
                 return $this->createSubscription($user, $plan, $billingType);
@@ -245,6 +246,14 @@ class AsaasBillingService
                 }
                 $user->forceFill(['plan_id' => $plan->id, 'plan_expires_at' => $until])->save();
                 $sub?->update(['status' => SubscriptionStatus::Active, 'current_period_end' => $until]);
+                if ($sub) {
+                    // Troca de plano: só agora, com a nova paga, as outras assinaturas são canceladas
+                    $others = $user->subscriptions()->whereKeyNot($sub->id)
+                        ->whereIn('status', [SubscriptionStatus::Active->value, SubscriptionStatus::Pending->value, SubscriptionStatus::Overdue->value])->get();
+                    foreach ($others as $other) {
+                        $this->cancelSubscription($other, 'Troca de plano');
+                    }
+                }
                 break;
 
             case $payment->status === PaymentStatus::Overdue:

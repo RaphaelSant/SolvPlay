@@ -4,7 +4,7 @@
 <head>
     @include('partials.head', ['title' => $title, 'description' => $description, 'meta' => $meta])
 </head>
-<body class="min-h-dvh">
+<body class="flex min-h-dvh flex-col">
     <x-flash/>
 
     <header class="sticky top-0 z-[1000] border-b border-line/80 bg-white/85 backdrop-blur-md">
@@ -35,7 +35,7 @@
         </div>
     </header>
 
-    <main @class(['pb-24 md:pb-10' => ! $full, 'mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8' => ! $full])>
+    <main @class(['w-full flex-1', 'pb-24 md:pb-10' => ! $full, 'mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8' => ! $full])>
         {{ $slot }}
     </main>
 

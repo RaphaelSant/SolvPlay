@@ -15,7 +15,7 @@ class PlanFeatureService
     {
         return once(fn () => Plan::where('kind', 'free')->orderBy('sort')->first()
             ?? new Plan(['slug' => 'free', 'name' => 'Grátis', 'kind' => 'free', 'price_cents' => 0,
-                'limits' => ['max_events_month' => 4, 'max_participants' => 20, 'max_active_events' => 2], 'features' => []]));
+                'limits' => ['max_events_month' => 2, 'max_participants' => 20, 'max_active_events' => 2], 'features' => []]));
     }
 
     public function effectivePlan(User $user): Plan

@@ -30,7 +30,7 @@
 
         <section>
             <h2 class="mb-3 text-lg">Contratar ou trocar de plano</h2>
-            <div class="grid gap-3 md:grid-cols-3">
+            <div @class(['grid gap-3', 'md:grid-cols-3' => $plans->reject->isFree()->count() > 1, 'max-w-md' => $plans->reject->isFree()->count() <= 1])>
                 @foreach($plans->reject->isFree() as $plan)
                     <form id="plano-{{ $plan->slug }}" method="POST" action="{{ route('billing.checkout', $plan) }}" @class(['card card-pad flex flex-col gap-3', 'ring-2 ring-accent' => $plan->highlight]) x-data="{ type: 'PIX' }">
                         @csrf

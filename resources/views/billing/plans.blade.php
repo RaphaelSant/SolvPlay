@@ -8,7 +8,7 @@
         @unless($paymentsEnabled)
             <p class="mx-auto mt-6 max-w-xl rounded-xl bg-accent-50 p-3 text-center text-sm text-accent-600">Pagamentos temporariamente indisponíveis. Volte em breve!</p>
         @endunless
-        <div class="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div @class(['mx-auto mt-10 grid gap-4 md:grid-cols-2', 'max-w-3xl' => $plans->count() <= 2, 'max-w-5xl xl:grid-cols-3' => $plans->count() === 3, 'xl:grid-cols-4' => $plans->count() >= 4])>
             @foreach($plans as $plan)
                 <div @class(['card relative flex flex-col p-6 animate-fade-up', 'ring-2 ring-accent' => $plan->highlight])>
                     @if($plan->highlight)<span class="badge absolute -top-3 left-6 bg-accent text-white">Mais popular</span>@endif
