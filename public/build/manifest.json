@@ -1,6 +1,6 @@
 {
-  "_leaflet-src-ChYzvBO1.js": {
-    "file": "assets/leaflet-src-ChYzvBO1.js",
+  "_leaflet-src-C3bpGBF-.js": {
+    "file": "assets/leaflet-src-C3bpGBF-.js",
     "name": "leaflet-src",
     "imports": [
       "resources/js/app.js"
@@ -204,23 +204,14 @@
     "src": "node_modules/chart.js/dist/chart.js",
     "isDynamicEntry": true
   },
-  "node_modules/html2canvas/dist/html2canvas.js": {
-    "file": "assets/html2canvas-5FNOhgNK.js",
-    "name": "html2canvas",
-    "src": "node_modules/html2canvas/dist/html2canvas.js",
-    "isDynamicEntry": true,
-    "imports": [
-      "resources/js/app.js"
-    ]
-  },
   "node_modules/leaflet.markercluster/src/index.js": {
-    "file": "assets/src-vfv8bkMu.js",
+    "file": "assets/src-DpzGuAOc.js",
     "name": "src",
     "src": "node_modules/leaflet.markercluster/src/index.js",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_leaflet-src-ChYzvBO1.js"
+      "_leaflet-src-C3bpGBF-.js"
     ]
   },
   "node_modules/leaflet/dist/images/layers-2x.png": {
@@ -234,6 +225,12 @@
   "node_modules/leaflet/dist/images/marker-icon.png": {
     "file": "assets/marker-icon-hN30_KVU.png",
     "src": "node_modules/leaflet/dist/images/marker-icon.png"
+  },
+  "node_modules/modern-screenshot/dist/index.mjs": {
+    "file": "assets/dist-BOdugNdn.js",
+    "name": "dist",
+    "src": "node_modules/modern-screenshot/dist/index.mjs",
+    "isDynamicEntry": true
   },
   "resources/css/app.css": {
     "file": "assets/app-B9MJOX--.css",
@@ -298,14 +295,14 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app--R8Uh1yA.js",
+    "file": "assets/app-BadA4JEr.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "dynamicImports": [
-      "_leaflet-src-ChYzvBO1.js",
+      "_leaflet-src-C3bpGBF-.js",
       "node_modules/leaflet.markercluster/src/index.js",
-      "node_modules/html2canvas/dist/html2canvas.js",
+      "node_modules/modern-screenshot/dist/index.mjs",
       "node_modules/chart.js/dist/chart.js"
     ]
   }
