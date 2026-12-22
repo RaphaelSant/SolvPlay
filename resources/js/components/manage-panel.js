@@ -27,6 +27,7 @@ export default (config) => ({
     lateModal: null, // participante atrasado a encaixar
     chargeOpen: false,
     drawModal: null, // jogo empatado aguardando o par ou ímpar
+    drawPick: null, // 'home' | 'away' | 'random' | 'skip' — só encerra ao confirmar
     generating: false,
     scorer: '',
     assist: '',
@@ -281,6 +282,7 @@ export default (config) => ({
     },
     finishGame(g) {
         if (g.home.score === g.away.score) {
+            this.drawPick = null;
             this.drawModal = g;
             return;
         }
@@ -290,6 +292,12 @@ export default (config) => ({
         const g = this.drawModal;
         const res = await this.act(this.url('finish', g.id), { draw_winner_team_id: teamId, draw_random: random });
         if (res) this.drawModal = null;
+    },
+    confirmDraw() {
+        const p = this.drawPick;
+        if (!p || !this.drawModal) return;
+        if (p === 'home' || p === 'away') return this.finishDraw(this.drawModal[p].id);
+        return this.finishDraw(null, p === 'random');
     },
     setDrawRule(rule) {
         if (rule !== this.state.event.draw_rule) this.act(this.urls.drawRule, { rule });

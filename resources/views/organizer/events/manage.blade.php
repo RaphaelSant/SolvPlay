@@ -611,16 +611,21 @@
                     <p class="mt-1 text-sm text-muted" x-text="state.event.draw_rule === 'stays' ? 'Quem ganhar fica em campo. Na tabela continua sendo empate.' : 'Saem os dois. Quem ganhar volta primeiro na fila.'"></p>
                     <div class="mt-4 grid grid-cols-2 gap-2">
                         <template x-for="side in ['home', 'away']" :key="side">
-                            <button type="button" @click="finishDraw(drawModal[side].id)" :disabled="busy" class="flex flex-col items-center gap-2 rounded-2xl border-2 border-line p-4 font-semibold transition hover:border-primary active:scale-95">
+                            <button type="button" @click="drawPick = side" :aria-pressed="drawPick === side" class="relative flex flex-col items-center gap-2 rounded-2xl border-2 p-4 font-semibold transition active:scale-95" :class="drawPick === side ? 'border-primary bg-primary-50' : 'border-line'">
+                                <span x-show="drawPick === side" class="absolute right-2 top-2 flex size-5 items-center justify-center rounded-full bg-primary text-xs text-white">✓</span>
                                 <span class="size-6 rounded-full" :style="`background:${drawModal[side].color}`"></span>
-                                <span class="truncate" x-text="drawModal[side].name"></span>
+                                <span class="max-w-full truncate" x-text="drawModal[side].name"></span>
                             </button>
                         </template>
                     </div>
-                    <button type="button" @click="finishDraw(null, true)" :disabled="busy" class="btn-accent mt-3 w-full">🎲 Sortear pelo app</button>
+                    <div class="mt-2 flex gap-2">
+                        <button type="button" @click="drawPick = 'random'" :aria-pressed="drawPick === 'random'" class="flex-1 rounded-2xl border-2 px-3 py-2.5 text-sm font-semibold transition active:scale-95" :class="drawPick === 'random' ? 'border-primary bg-primary-50' : 'border-line'">🎲 Sortear pelo app</button>
+                        <button type="button" x-show="state.event.draw_rule !== 'stays'" @click="drawPick = 'skip'" :aria-pressed="drawPick === 'skip'" class="flex-1 rounded-2xl border-2 px-3 py-2.5 text-sm font-semibold transition active:scale-95" :class="drawPick === 'skip' ? 'border-primary bg-primary-50' : 'border-line'">Pular</button>
+                    </div>
+                    <p class="mt-3 min-h-5 text-center text-sm text-muted" x-text="!drawPick ? 'Selecione uma opção.' : (drawPick === 'random' ? 'O app sorteia quem ganhou.' : (drawPick === 'skip' ? 'Encerra sem desempate.' : drawModal[drawPick].name + (state.event.draw_rule === 'stays' ? ' fica em campo.' : ' volta primeiro na fila.')))"></p>
                     <div class="mt-2 flex gap-2">
                         <button type="button" @click="drawModal = null" class="btn-ghost flex-1">Voltar</button>
-                        <button type="button" x-show="state.event.draw_rule !== 'stays'" @click="finishDraw(null)" :disabled="busy" class="btn-outline flex-1">Pular</button>
+                        <button type="button" @click="confirmDraw()" :disabled="!drawPick || busy" class="btn-accent flex-[2] disabled:opacity-50">Confirmar e encerrar</button>
                     </div>
                 </div>
             </template>
