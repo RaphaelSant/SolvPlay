@@ -57,6 +57,11 @@
             <x-empty icon="clock" title="Aguardando o próximo jogo" text="Assim que o organizador iniciar, o placar aparece aqui automaticamente." class="card"/>
         </template>
 
+        <section class="card card-pad" x-show="s && !s.report_url && s.up_next?.queue.length">
+            <h2 class="text-lg">Próximos</h2>
+            <div class="mt-3">@include('partials.up-next', ['src' => 's?.up_next', 'big' => true])</div>
+        </section>
+
         <div class="grid gap-5 md:grid-cols-2" x-show="s">
             <section class="card card-pad">
                 <h2 class="text-base">Classificação</h2>

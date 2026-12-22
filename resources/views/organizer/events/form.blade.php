@@ -55,6 +55,7 @@
                             </select>
                         </x-field>
                     </div>
+                    <x-field label="Chave Pix para receber (opcional)" name="pix_key" hint="Aparece na cobrança que você manda no grupo."><input id="pix_key" type="text" name="pix_key" maxlength="140" value="{{ old('pix_key', $event->pix_key) }}" placeholder="CPF, e-mail, celular ou chave aleatória" class="input"></x-field>
                 </section>
 
                 <section class="card card-pad order-4 space-y-4">

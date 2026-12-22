@@ -12,6 +12,6 @@ class EventReportReady extends BaseNotification
     protected function payload(): array
     {
         return ['icon' => '📊', 'title' => 'Relatório da partida pronto', 'url' => route('reports.show', $this->report),
-            'body' => "Veja quem foi o artilheiro e as curiosidades de \"{$this->event->title}\"."];
+            'body' => "Veja quem foi o artilheiro de \"{$this->event->title}\" e conte como foi a partida ⭐"];
     }
 }

@@ -15,6 +15,7 @@
         @endif
         <a href="{{ route('profile.edit') }}" class="flex items-center gap-2.5 px-4 py-2 text-sm hover:bg-surface"><x-icon name="user" class="size-4 text-muted"/>Perfil</a>
         <a href="{{ route('billing.index') }}" class="flex items-center gap-2.5 px-4 py-2 text-sm hover:bg-surface"><x-icon name="card" class="size-4 text-muted"/>Assinatura</a>
+        <button type="button" x-cloak x-show="$store.pwa.canShow" @click="open = false; $store.pwa.install()" class="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm font-semibold text-primary hover:bg-surface"><x-icon name="download" class="size-4"/>Instalar app</button>
         @if($u->isSuperadmin())
             <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-accent-600 hover:bg-surface"><x-icon name="shield" class="size-4"/>Administração</a>
         @endif

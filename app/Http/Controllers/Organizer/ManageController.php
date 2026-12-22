@@ -60,6 +60,12 @@ class ManageController extends Controller
         $builder = app(TeamBuilderService::class);
         $eligible = $builder->eligible($event)->count();
         $me = auth()->user();
+        $event->loadMissing('venue');
+        $occupying = ParticipantStatus::occupying();
+        $payers = $participants->filter(fn ($p) => in_array($p->status->value, $occupying, true));
+        $paidCount = $payers->filter(fn ($p) => $p->paid_at)->count();
+        $feedback = \App\Models\Feedback::where('event_id', $event->id);
+        $playerFb = (clone $feedback)->where('role', 'player')->with('user:id,name')->latest()->get();
 
         return [
             'event' => [
@@ -69,6 +75,22 @@ class ManageController extends Controller
                 'players_per_team' => $event->players_per_team,
                 'suggested_teams' => $builder->suggestedTeamCount($event, max(2, $eligible)),
                 'eligible' => $eligible,
+                'title' => $event->title, 'url' => route('events.show', $event),
+                'when' => \Illuminate\Support\Str::ucfirst($event->starts_at->translatedFormat('D, d/m · H\\hi')),
+                'venue' => $event->venue?->name,
+                'price_cents' => (int) $event->price_cents, 'pix_key' => $event->pix_key,
+            ],
+            'payments' => [
+                'paid' => $paidCount, 'total' => $payers->count(),
+                'collected_cents' => $paidCount * (int) $event->price_cents,
+                'expected_cents' => $payers->count() * (int) $event->price_cents,
+            ],
+            'feedback' => [
+                'given' => $me ? (clone $feedback)->where('user_id', $me->id)->where('role', 'organizer')->exists() : false,
+                'players_avg' => $playerFb->count() ? round($playerFb->avg('score'), 1) : null,
+                'players_count' => $playerFb->count(),
+                'comments' => $playerFb->filter(fn ($f) => $f->comment)->take(20)
+                    ->map(fn ($f) => ['name' => \Illuminate\Support\Str::before($f->user?->name ?? 'Jogador', ' '), 'score' => $f->score, 'comment' => $f->comment])->values(),
             ],
             'participants' => $participants->map(fn ($p) => [
                 'id' => $p->id, 'name' => $p->display_name, 'short' => $p->short_name, 'guest' => (bool) $p->guest_name,
@@ -79,6 +101,7 @@ class ManageController extends Controller
                 'team_id' => $teamOf[$p->id] ?? null,
                 'left' => (bool) $p->left_at,
                 'queue_pos' => $queuePos[$p->id] ?? null,
+                'paid' => (bool) $p->paid_at,
             ])->values(),
             'teams' => $event->teams()->with('members')->get()->map(fn ($t) => [
                 'id' => $t->id, 'name' => $t->name, 'color' => $t->color,

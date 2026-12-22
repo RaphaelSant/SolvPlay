@@ -148,10 +148,10 @@ class GameController extends Controller
         $event->load('report');
 
         if (request()->expectsJson()) {
-            return response()->json(['message' => 'Evento finalizado!', 'redirect' => route('reports.show', $event->report)]);
+            return response()->json(['message' => 'Evento finalizado!', 'redirect' => route('reports.show', [$event->report, 'avaliar' => 1])]);
         }
 
-        return redirect()->route('reports.show', $event->report)->with('success', 'Evento finalizado! Confira o relatório. 🏆');
+        return redirect()->route('reports.show', [$event->report, 'avaliar' => 1])->with('success', 'Evento finalizado! Confira o relatório. 🏆');
     }
 
     public function regenerateReport(Event $event, EventReportService $reports)

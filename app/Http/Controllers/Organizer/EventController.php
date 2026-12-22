@@ -151,7 +151,7 @@ class EventController extends Controller
             'starts_at' => $starts, 'ends_at' => $ends,
             'max_participants' => $d['max_participants'], 'players_per_team' => $d['players_per_team'],
             'game_minutes' => $d['game_minutes'] ?? null,
-            'price_cents' => Money::toCents($d['price'] ?? 0), 'skill_level' => $d['skill_level'],
+            'price_cents' => Money::toCents($d['price'] ?? 0), 'pix_key' => ($d['pix_key'] ?? null) ?: null, 'skill_level' => $d['skill_level'],
             'visibility' => $d['visibility'], 'auto_approve' => (bool) ($d['auto_approve'] ?? false),
             'lat' => $venue->lat, 'lng' => $venue->lng,
         ];

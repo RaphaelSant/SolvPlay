@@ -24,6 +24,8 @@
         <x-stat label="Organizadores" :value="$kpis['organizers']" icon="flag" tone="deep"/>
         <x-stat label="Partidas ativas" :value="$kpis['events_active']" icon="calendar" tone="accent" :hint="$kpis['events_period'].' criadas · '.$kpis['events_finished'].' finalizadas'"/>
         <x-stat label="Inadimplentes" :value="$kpis['subs_overdue']" icon="alert" tone="red" :hint="$kpis['subs_cancelled'].' cancelamentos no período'"/>
+        <a href="{{ route('admin.feedback.index') }}"><x-stat label="NPS organizadores" :value="$kpis['nps'] ?? '—'" icon="heart" tone="green" :hint="$kpis['nps_count'].' respostas no período'"/></a>
+        <a href="{{ route('admin.feedback.index', ['role' => 'player']) }}"><x-stat label="Avaliação dos jogadores" :value="$kpis['stars_count'] ? '★ '.number_format($kpis['stars'], 1, ',', '') : '—'" icon="star" tone="accent" :hint="$kpis['stars_count'].' avaliações no período'"/></a>
     </div>
 
     <div class="grid gap-5 lg:grid-cols-3">

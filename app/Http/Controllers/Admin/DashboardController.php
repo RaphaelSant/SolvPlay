@@ -37,6 +37,9 @@ class DashboardController extends Controller
 
         $signups = User::whereBetween('created_at', [$from, $to])->selectRaw('date(created_at) d, count(*) c')->groupBy('d')->pluck('c', 'd');
 
+        $orgScores = \App\Models\Feedback::where('role', 'organizer')->whereBetween('created_at', [$from, $to])->pluck('score');
+        $stars = \App\Models\Feedback::where('role', 'player')->whereBetween('created_at', [$from, $to]);
+
         return view('admin.dashboard', [
             'from' => $from, 'to' => $to,
             'asaasConfigured' => $asaas->isConfigured(), 'asaasEnv' => $asaas->environment(),
@@ -54,6 +57,8 @@ class DashboardController extends Controller
                 'overdue' => Payment::where('status', 'overdue')->sum('value_cents'),
                 'refunded' => (clone $inPeriod())->where('status', 'refunded')->sum('value_cents'),
                 'mrr' => (int) $mrr,
+                'nps' => \App\Models\Feedback::nps($orgScores), 'nps_count' => $orgScores->count(),
+                'stars' => round((float) (clone $stars)->avg('score'), 1), 'stars_count' => (clone $stars)->count(),
                 'subs_active' => Subscription::where('status', 'active')->count(),
                 'subs_overdue' => Subscription::where('status', 'overdue')->count(),
                 'subs_cancelled' => Subscription::where('status', 'cancelled')->whereBetween('cancelled_at', [$from, $to])->count(),

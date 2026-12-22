@@ -462,30 +462,14 @@ class GameService
     {
         $event = $game->event;
         $size = max(1, (int) $event->players_per_team);
-        $leaving = $game->result === 'draw' ? [$game->home_team_id, $game->away_team_id] : [$game->loserTeamId()];
-
-        $pool = DB::table('team_members')
-            ->join('event_participants', 'event_participants.id', '=', 'team_members.participant_id')
-            ->whereIn('team_members.team_id', $leaving)
-            ->orderByRaw('event_participants.arrival_order is null, event_participants.arrival_order')
-            ->orderBy('event_participants.id')
-            ->get(['team_members.participant_id', 'team_members.team_id'])
-            ->all();
-
-        // depois do time que perdeu, os atrasados que estão na fila de espera (sem time)
-        $queued = $event->participants()->whereNotNull('queued_at')->whereNull('left_at')
-            ->orderBy('queued_at')->orderByRaw('arrival_order is null, arrival_order')->orderBy('id')
-            ->get(['id', 'queued_at'])
-            ->map(fn ($q) => (object) ['participant_id' => $q->id, 'team_id' => null, 'queued_at' => $q->queued_at->toDateTimeString()])
-            ->all();
-        $pool = array_merge($pool, $queued);
+        $plan = $this->planPeladaFill($game, (string) $game->result);
+        $leaving = $plan['leaving'];
+        $pool = $plan['rest'];
 
         $moves = [];
-        $waiting = array_diff($this->waitingQueue($event), [$game->home_team_id, $game->away_team_id]);
-        foreach ($waiting as $teamId) {
-            $need = $size - DB::table('team_members')->where('team_id', $teamId)->count();
-            while ($need-- > 0 && $pool) {
-                $moves[] = $this->pullFromPool(array_shift($pool), $teamId);
+        foreach ($plan['fills'] as $fill) {
+            foreach ($fill['players'] as $p) {
+                $moves[] = $this->pullFromPool($p, $fill['team_id']);
             }
         }
 
@@ -508,6 +492,89 @@ class GameService
         }
 
         return $moves;
+    }
+
+    /**
+     * Plano (sem gravar nada) de como os times incompletos da fila serão completados ao fim
+     * de $game com o resultado $result ('home' | 'away' | 'draw'). Usado pelo rodízio real e
+     * pela prévia do telão, para os dois nunca divergirem.
+     *
+     * @return array{leaving: int[], fills: array<int, array{team_id: int, need: int, players: object[]}>, rest: object[]}
+     */
+    public function planPeladaFill(Game $game, string $result): array
+    {
+        $event = $game->event;
+        $size = max(1, (int) $event->players_per_team);
+        $leaving = match ($result) {
+            'home' => [$game->away_team_id],
+            'away' => [$game->home_team_id],
+            default => [$game->home_team_id, $game->away_team_id],
+        };
+
+        $pool = DB::table('team_members')
+            ->join('event_participants', 'event_participants.id', '=', 'team_members.participant_id')
+            ->whereIn('team_members.team_id', $leaving)
+            ->orderByRaw('event_participants.arrival_order is null, event_participants.arrival_order')
+            ->orderBy('event_participants.id')
+            ->get(['team_members.participant_id', 'team_members.team_id'])
+            ->all();
+
+        // depois do time que perdeu, os atrasados que estão na fila de espera (sem time)
+        $queued = $event->participants()->whereNotNull('queued_at')->whereNull('left_at')
+            ->orderBy('queued_at')->orderByRaw('arrival_order is null, arrival_order')->orderBy('id')
+            ->get(['id', 'queued_at'])
+            ->map(fn ($q) => (object) ['participant_id' => $q->id, 'team_id' => null, 'queued_at' => $q->queued_at->toDateTimeString()])
+            ->all();
+        $pool = array_merge($pool, $queued);
+
+        $fills = [];
+        $waiting = array_diff($this->waitingQueue($event), [$game->home_team_id, $game->away_team_id]);
+        foreach ($waiting as $teamId) {
+            $need = $size - DB::table('team_members')->where('team_id', $teamId)->count();
+            if ($need > 0) {
+                $fills[] = ['team_id' => (int) $teamId, 'need' => $need, 'players' => array_splice($pool, 0, $need)];
+            }
+        }
+
+        return ['leaving' => $leaving, 'fills' => $fills, 'rest' => $pool];
+    }
+
+    /**
+     * Prévia para o telão/painel: fila de espera (sem os times em campo) e, na pelada, como
+     * os times incompletos serão completados conforme o resultado do jogo atual.
+     */
+    public function upNext(Event $event, ?Game $current): array
+    {
+        if (! $event->teams_locked) {
+            return ['queue' => [], 'fill' => []];
+        }
+        $size = max(1, (int) $event->players_per_team);
+        $teams = $event->teams()->withCount('members')->get()->keyBy('id');
+        $inField = $current ? [$current->home_team_id, $current->away_team_id] : [];
+        $queue = collect($this->waitingQueue($event))->reject(fn ($id) => in_array($id, $inField, true))
+            ->map(fn ($id) => [
+                'id' => $id, 'name' => $teams[$id]->name, 'color' => $teams[$id]->color,
+                'count' => $teams[$id]->members_count, 'size' => $size,
+                'incomplete' => $teams[$id]->members_count < $size,
+            ])->values()->all();
+
+        $fill = [];
+        if ($current && $event->team_mode === TeamMode::Pelada && collect($queue)->contains('incomplete', true)) {
+            $names = $event->participants()->with('user:id,name')->get()->keyBy('id');
+            foreach (['home' => $current->away_team_id, 'away' => $current->home_team_id, 'draw' => null] as $result => $loser) {
+                foreach ($this->planPeladaFill($current, $result)['fills'] as $f) {
+                    $fill[] = [
+                        'result' => $result,
+                        'loser' => $loser ? $teams[$loser]->name : null,
+                        'team' => $teams[$f['team_id']]->name, 'color' => $teams[$f['team_id']]->color,
+                        'need' => $f['need'],
+                        'players' => array_map(fn ($p) => $names[$p->participant_id]->short_name ?? '?', $f['players']),
+                    ];
+                }
+            }
+        }
+
+        return ['queue' => $queue, 'fill' => $fill];
     }
 
     /** @return array{participant_id: int, from: ?int, to: int, queued_at?: string} */

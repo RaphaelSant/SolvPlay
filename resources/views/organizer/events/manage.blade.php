@@ -55,6 +55,11 @@
             </div>
         </div>
 
+        {{-- Feedback do organizador (partida finalizada, ainda sem resposta) --}}
+        <template x-if="state.event.status === 'finished' && !state.feedback.given">
+            <div>@include('partials.feedback.organizer', ['url' => route('organizer.events.feedback', $event), 'open' => false, 'onState' => '(s) => setState(s)'])</div>
+        </template>
+
         {{-- KPIs --}}
         <div class="grid grid-cols-4 gap-2 sm:gap-3">
             <div class="card px-2 py-3 text-center sm:p-5 sm:text-left"><p class="truncate text-[10px] font-medium uppercase tracking-wider text-muted sm:text-xs"><span class="sm:hidden">Vagas</span><span class="hidden sm:inline">Vagas ocupadas</span></p><p class="mono mt-1 text-lg font-semibold sm:text-3xl"><span x-text="state.event.occupied"></span><span class="text-xs text-muted sm:text-base" x-text="'/' + state.event.max"></span></p></div>
@@ -99,6 +104,7 @@
                             @if(in_array($k, ['pending', 'in', 'arrived']))<span class="mono" x-text="count('{{ $k }}')"></span>@endif
                         </button>
                     @endforeach
+                    <button type="button" x-show="state.event.price_cents > 0" @click="filter = 'unpaid'" class="chip py-1 text-xs" :class="filter === 'unpaid' && 'chip-on'">Falta pagar <span class="mono" x-text="count('unpaid')"></span></button>
                 </div>
                 <ul class="divide-y divide-line">
                     <template x-for="p in participants" :key="p.id">
@@ -116,6 +122,7 @@
                                     <template x-if="!p.user_url"><span x-text="p.name"></span></template>
                                     <span x-show="p.guest" class="badge bg-slate-100 text-muted">avulso</span>
                                     <span x-show="p.left" class="badge bg-red-50 text-red-700">foi embora</span>
+                                    <span x-show="p.paid && state.event.price_cents > 0" class="badge bg-emerald-50 text-emerald-700">pago</span>
                                     <span x-show="p.queue_pos" class="badge bg-amber-50 text-amber-700" x-text="'na fila · ' + p.queue_pos + 'º'"></span>
                                     <button type="button" x-show="state.event.teams_locked && !p.team_id && !p.left && !p.queue_pos && ['approved','confirmed'].includes(p.status)" @click="lateModal = p" class="badge bg-primary/10 text-primary">encaixar</button>
                                 </p>
@@ -129,6 +136,11 @@
                                 <template x-for="n in 5"><button type="button" @click="participantAction(p, 'rating', { rating: n })" class="text-sm leading-none transition hover:scale-125" :class="n <= p.rating ? 'text-accent' : 'text-line'">★</button></template>
                             </div>
                             <div class="flex gap-1">
+                                <template x-if="state.event.price_cents > 0 && ['approved','confirmed'].includes(p.status)">
+                                    <button type="button" @click="participantAction(p, p.paid ? 'unpaid' : 'paid')" :disabled="busy" class="btn-sm btn rounded-lg border px-2 text-base leading-none transition"
+                                            :class="p.paid ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-dashed border-line grayscale opacity-60 hover:opacity-100 hover:grayscale-0'"
+                                            :title="p.paid ? 'Pago — toque para desmarcar' : 'Marcar como pago'" :aria-label="p.paid ? 'Desmarcar pagamento' : 'Marcar como pago'">💰</button>
+                                </template>
                                 <template x-if="['requested','waitlist'].includes(p.status)">
                                     <button type="button" @click="participantAction(p, 'approve')" class="btn-primary btn-sm"><x-icon name="check" class="size-3.5"/>Aprovar</button>
                                 </template>
@@ -146,6 +158,16 @@
             </div>
 
             <div class="space-y-4">
+                <div x-show="state.event.price_cents > 0" class="card card-pad space-y-3">
+                    <div class="flex items-baseline justify-between gap-2">
+                        <p class="text-sm font-semibold">💰 Pagamentos</p>
+                        <p class="mono text-xs text-muted"><span x-text="state.payments.paid"></span>/<span x-text="state.payments.total"></span> pagaram</p>
+                    </div>
+                    <p class="mono text-lg font-semibold"><span class="text-emerald-600" x-text="brl(state.payments.collected_cents)"></span> <span class="text-sm text-muted">de <span x-text="brl(state.payments.expected_cents)"></span></span></p>
+                    <div class="h-2 overflow-hidden rounded-full bg-line"><div class="h-full rounded-full bg-emerald-500 transition-all" :style="`width:${state.payments.total ? state.payments.paid * 100 / state.payments.total : 0}%`"></div></div>
+                    <button type="button" @click="chargeOpen = true" :disabled="!state.payments.total" class="btn-accent w-full"><x-icon name="share" class="size-4"/>Cobrar no grupo</button>
+                </div>
+                <button type="button" x-show="!['finished','cancelled'].includes(state.event.status)" @click="whatsapp(reminderText)" class="btn w-full bg-[#25D366] text-white hover:brightness-95"><x-icon name="whatsapp" class="size-4"/>Lembrar no WhatsApp</button>
                 <div class="card card-pad">
                     <p class="text-sm font-semibold">Check-in = ordem de chegada</p>
                     <p class="mt-1 text-xs text-muted">Toque no quadrado de cada jogador quando ele chegar. O número registra a ordem usada na divisão dos times.</p>
@@ -387,7 +409,8 @@
                             <button type="button" @click="nextGame()" :disabled="busy || current?.status === 'live'" class="btn-accent w-full"><x-icon name="refresh" class="size-4"/>Quem ganha fica</button>
                             <p class="text-xs text-muted">Vencedor permanece e enfrenta quem está esperando há mais tempo. Empate: saem os dois.</p>
                             <p class="rounded-xl bg-primary-50 px-3 py-2 text-xs text-primary" x-show="state.event.team_mode === 'pelada'">Modo pelada: ao encerrar o jogo, os primeiros a chegar do time que perdeu completam o time incompleto da fila.</p>
-                            <p class="text-xs text-muted" x-show="state.queue.length">Fila: <template x-for="(id, i) in state.queue" :key="id"><span><span x-show="i">, </span><b x-text="teamById(id)?.name"></b></span></template><span x-show="queuedCount" class="text-amber-700" x-text="' · +' + queuedCount + ' esperando'"></span></p>
+                            @include('partials.up-next', ['src' => 'state.live.up_next'])
+                            <p class="text-xs text-amber-700" x-show="queuedCount" x-text="'+' + queuedCount + ' atrasado(s) esperando na fila'"></p>
                             <hr class="border-line">
                             <p class="text-sm font-semibold">Ou crie uma rodada</p>
                             <select x-model="roundFormat" class="input">
@@ -423,6 +446,17 @@
 
         {{-- ================= ESTATÍSTICAS ================= --}}
         <section x-show="tab === 'stats'" x-cloak class="space-y-5">
+            <div class="card card-pad" x-show="state.feedback.players_count">
+                <div class="flex items-center gap-3">
+                    <span class="mono text-3xl font-bold text-amber-500" x-text="'★ ' + String(state.feedback.players_avg).replace('.', ',')"></span>
+                    <p class="text-sm text-muted">Avaliação dos jogadores<br><b class="text-ink" x-text="state.feedback.players_count"></b> <span x-text="state.feedback.players_count === 1 ? 'avaliação' : 'avaliações'"></span> · só a organização vê</p>
+                </div>
+                <ul class="mt-3 space-y-2" x-show="state.feedback.comments.length">
+                    <template x-for="(c, i) in state.feedback.comments" :key="i">
+                        <li class="rounded-xl bg-surface px-3 py-2 text-sm"><b x-text="c.name"></b> <span class="text-amber-500" x-text="'★'.repeat(c.score)"></span><p class="text-muted" x-text="c.comment"></p></li>
+                    </template>
+                </ul>
+            </div>
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div class="card card-pad"><p class="kpi-label">Jogos</p><p class="kpi-value mt-1" x-text="state.live.totals.games"></p></div>
                 <div class="card card-pad"><p class="kpi-label">{{ ucfirst($event->sport->score_label_plural) }}</p><p class="kpi-value mt-1" x-text="state.live.totals.scores"></p></div>
@@ -557,6 +591,52 @@
                         <div class="sticky -bottom-5 -mx-5 mt-5 bg-white px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-3"><button type="button" @click="savePlay()" :disabled="busy" class="btn-accent btn-lg w-full">Registrar</button></div>
                     </div>
                 </template>
+            </div>
+        </div>
+
+        {{-- Cobrança no grupo: prévia da imagem + compartilhar --}}
+        <div x-cloak x-show="chargeOpen" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="chargeOpen = false">
+            <div x-show="chargeOpen" x-transition @click.outside="chargeOpen = false" class="max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg">Cobrar no grupo</h2>
+                    <button type="button" @click="chargeOpen = false" class="btn-ghost btn-sm" aria-label="Fechar"><x-icon name="x" class="size-5"/></button>
+                </div>
+                <p class="text-sm text-muted">Mande a imagem no grupo da galera. Quem já pagou aparece em verde.</p>
+
+                <div class="mt-4 overflow-hidden rounded-2xl ring-1 ring-line">
+                    <div id="charge-card" class="w-[360px] max-w-full bg-deep p-5 text-white" style="font-feature-settings: 'tnum'">
+                        <div class="flex items-center justify-between"><x-logo dark/><span class="mono text-[10px] uppercase tracking-[0.2em] text-white/60">Pagamento</span></div>
+                        <p class="mt-4 text-lg font-bold leading-tight" x-text="state.event.title"></p>
+                        <p class="text-xs text-white/70"><span class="capitalize" x-text="state.event.when"></span><span x-show="state.event.venue" x-text="' · ' + state.event.venue"></span></p>
+                        <div class="mt-3 flex items-end justify-between gap-2 rounded-xl bg-white/10 p-3">
+                            <div><p class="text-[10px] uppercase tracking-wider text-white/60">Por pessoa</p><p class="mono text-2xl font-bold" x-text="brl(state.event.price_cents)"></p></div>
+                            <div class="text-right"><p class="text-[10px] uppercase tracking-wider text-white/60">Pagaram</p><p class="mono text-2xl font-bold"><span class="text-emerald-300" x-text="state.payments.paid"></span><span class="text-white/50" x-text="'/' + state.payments.total"></span></p></div>
+                        </div>
+                        <template x-if="state.event.pix_key">
+                            <p class="mt-2 rounded-xl bg-accent px-3 py-2 text-center text-sm font-semibold">Pix: <span class="mono break-all" x-text="state.event.pix_key"></span></p>
+                        </template>
+                        <div class="mt-3" x-show="charge.unpaid.length">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-amber-300" x-text="'⏳ Falta pagar (' + charge.unpaid.length + ')'"></p>
+                            <div class="mt-1 grid grid-cols-2 gap-x-3 text-sm font-semibold">
+                                <template x-for="n in charge.unpaid.slice(0, 40)"><p class="truncate" x-text="n"></p></template>
+                            </div>
+                            <p x-show="charge.unpaid.length > 40" class="text-xs text-white/60" x-text="'+' + (charge.unpaid.length - 40)"></p>
+                        </div>
+                        <div class="mt-3" x-show="charge.paid.length">
+                            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-300" x-text="'✅ Pagaram (' + charge.paid.length + ')'"></p>
+                            <div class="mt-1 grid grid-cols-2 gap-x-3 text-xs text-white/80">
+                                <template x-for="n in charge.paid.slice(0, 40)"><p class="truncate" x-text="n"></p></template>
+                            </div>
+                            <p x-show="charge.paid.length > 40" class="text-xs text-white/60" x-text="'+' + (charge.paid.length - 40)"></p>
+                        </div>
+                        <p class="mt-4 text-center text-[10px] text-white/40">solvplay · partidas perto de você</p>
+                    </div>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-2">
+                    <button type="button" @click="shareCharge()" :disabled="generating" class="btn-accent"><x-icon name="download" class="size-4"/><span x-text="generating ? 'Gerando…' : 'Imagem'"></span></button>
+                    <button type="button" @click="whatsapp(chargeText)" class="btn bg-[#25D366] text-white hover:brightness-95"><x-icon name="whatsapp" class="size-4"/>Texto</button>
+                </div>
             </div>
         </div>
     </div>

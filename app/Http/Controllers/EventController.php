@@ -87,6 +87,7 @@ class EventController extends Controller
             'table' => array_values($s['teams']),
             'players' => array_values(array_map(fn ($p) => array_intersect_key($p, array_flip(['id', 'name', 'short_name', 'team_id', 'team', 'color', 'games', 'wins', 'draws', 'losses', 'scores', 'assists', 'performance'])), $s['players'])),
             'totals' => $s['totals'],
+            'up_next' => app(\App\Services\GameService::class)->upNext($event, $current),
             'report_url' => $event->report ? route('reports.show', $event->report) : null,
             'updated_at' => now()->toIso8601String(),
         ];

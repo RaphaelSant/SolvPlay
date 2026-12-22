@@ -27,6 +27,7 @@ class EventRequest extends FormRequest
             'players_per_team' => ['required', 'integer', 'min:1', 'max:30'],
             'game_minutes' => ['nullable', 'integer', 'between:1,90'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:500'],
+            'pix_key' => ['nullable', 'string', 'max:140'],
             'skill_level' => ['required', 'in:all,beginner,intermediate,advanced'],
             'visibility' => ['required', 'in:public,private'],
             'auto_approve' => ['nullable', 'boolean'],

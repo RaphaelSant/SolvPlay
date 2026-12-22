@@ -45,6 +45,8 @@ class ParticipantController extends Controller
             'undo-checkin' => [$this->service->undoCheckIn($participant), 'Check-in desfeito.'][1],
             'rating' => [$participant->update(['rating' => $request->validate(['rating' => ['required', 'integer', 'between:1,5']])['rating']]), 'Nível atualizado.'][1],
             'remove' => $this->remove($participant),
+            'paid' => [$participant->update(['paid_at' => now()]), "{$participant->short_name} marcado como pago 💰"][1],
+            'unpaid' => [$participant->update(['paid_at' => null]), 'Pagamento desmarcado.'][1],
         };
 
         return $this->done($event, $msg);

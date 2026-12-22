@@ -15,6 +15,12 @@
             </div>
         @endif
 
+        <div x-data x-cloak x-show="$store.pwa.canShow" class="card card-pad flex flex-wrap items-center gap-3">
+            <img src="{{ asset('icons/icon-192.png') }}" alt="" class="size-11 rounded-xl">
+            <p class="flex-1 text-sm"><b>Instale o SolvPlay no celular</b><br><span class="text-muted">Abre direto da tela inicial, em tela cheia, como um app.</span></p>
+            <button type="button" @click="$store.pwa.install()" class="btn-primary btn-sm"><x-icon name="download" class="size-4"/>Instalar app</button>
+        </div>
+
         <form method="POST" action="{{ route('profile.update') }}" enctype="multipart/form-data" class="card card-pad space-y-4" x-data="{ lat: @js($user->lat), lng: @js($user->lng), async locate() { try { const p = await new Promise((r, j) => navigator.geolocation.getCurrentPosition(r, j, { timeout: 10000 })); this.lat = p.coords.latitude.toFixed(6); this.lng = p.coords.longitude.toFixed(6); toast('Localização atualizada. Salve para aplicar.'); } catch { toast('Não foi possível obter a localização.', 'error'); } } }">
             @csrf @method('PATCH')
             <h2 class="text-base">Dados pessoais</h2>

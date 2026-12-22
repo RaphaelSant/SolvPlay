@@ -16,6 +16,7 @@
             ['admin.finance.webhooks', 'zap', 'Webhooks', 'admin.finance.webhooks'],
             ['admin.users.index', 'users', 'Usuários', 'admin.users.*'],
             ['admin.events.index', 'calendar', 'Partidas', 'admin.events.*'],
+            ['admin.feedback.index', 'heart', 'Feedback', 'admin.feedback.*'],
             ['admin.plans.index', 'star', 'Planos', 'admin.plans.*'],
             ['admin.features.index', 'settings', 'Funcionalidades', 'admin.features.*'],
             ['admin.settings.asaas', 'card', 'Integração Asaas', 'admin.settings.*'],

@@ -1,5 +1,6 @@
 import { api, toast, poll } from '../http';
 import { clockOf, formatClock, alarm, unlockAudio } from '../timer';
+import { renderToBlob, shareOrDownload } from '../share-image';
 
 /**
  * Painel do organizador: participantes, check-in, times, rodadas e placar ao vivo.
@@ -24,6 +25,8 @@ export default (config) => ({
     subGuest: '',
     subLeaves: false,
     lateModal: null, // participante atrasado a encaixar
+    chargeOpen: false,
+    generating: false,
     scorer: '',
     assist: '',
     playNote: '',
@@ -61,7 +64,7 @@ export default (config) => ({
     },
 
     async refresh() {
-        if (this.busy || this.scoreModal || this.subModal || this.lateModal) return;
+        if (this.busy || this.scoreModal || this.subModal || this.lateModal || this.chargeOpen) return;
         this.setState(await api(this.urls.state));
     },
 
@@ -96,6 +99,8 @@ export default (config) => ({
                 return list.filter((p) => p.checked_in);
             case 'out':
                 return list.filter((p) => ['rejected', 'cancelled'].includes(p.status));
+            case 'unpaid':
+                return list.filter((p) => ['approved', 'confirmed'].includes(p.status) && !p.paid);
             default:
                 return list.filter((p) => !['rejected', 'cancelled'].includes(p.status));
         }
@@ -106,6 +111,7 @@ export default (config) => ({
             pending: s.filter((p) => ['requested', 'waitlist'].includes(p.status)).length,
             in: s.filter((p) => ['approved', 'confirmed'].includes(p.status)).length,
             arrived: s.filter((p) => p.checked_in).length,
+            unpaid: s.filter((p) => ['approved', 'confirmed'].includes(p.status) && !p.paid).length,
         }[f];
     },
     participantAction(p, action, body = {}) {
@@ -290,6 +296,59 @@ export default (config) => ({
     finishEvent() {
         if (confirm('Finalizar o evento e gerar o relatório? Jogos em andamento serão encerrados com o placar atual.')) this.act(this.urls.finishEvent);
     },
+    // ---- Pagamentos e mensagens para o grupo ------------------------------
+    brl(cents) {
+        return (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    },
+    whatsapp(text) {
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    },
+    names(list, max = 25) {
+        const n = list.map((p) => p.short || p.name);
+        return n.length > max ? `${n.slice(0, max).join(', ')} +${n.length - max}` : n.join(', ');
+    },
+    get reminderText() {
+        const e = this.state.event;
+        const ps = this.state.participants.filter((p) => !p.left);
+        const confirmed = ps.filter((p) => p.status === 'confirmed');
+        const pending = ps.filter((p) => p.status === 'approved');
+        const free = Math.max(0, e.max - e.occupied);
+        return [
+            `⚽ ${e.title} — ${e.when}${e.venue ? ' · ' + e.venue : ''}`,
+            `✅ Confirmados (${confirmed.length}/${e.max})${confirmed.length ? ': ' + this.names(confirmed) : ''}`,
+            pending.length ? `⏳ Falta confirmar: ${this.names(pending)}` : null,
+            free ? `🟢 ${free} ${free === 1 ? 'vaga aberta' : 'vagas abertas'}` : '🔴 Lista cheia',
+            `Confirme aqui: ${e.url}`,
+        ].filter(Boolean).join('\n');
+    },
+    get charge() {
+        const ps = this.state.participants.filter((p) => ['approved', 'confirmed'].includes(p.status));
+        return { paid: ps.filter((p) => p.paid).map((p) => p.short), unpaid: ps.filter((p) => !p.paid).map((p) => p.short) };
+    },
+    get chargeText() {
+        const e = this.state.event;
+        const c = this.charge;
+        return [
+            `💰 ${e.title} — ${e.when}`,
+            `Valor: ${this.brl(e.price_cents)} por pessoa`,
+            e.pix_key ? `Pix: ${e.pix_key}` : null,
+            c.unpaid.length ? `⏳ Falta pagar (${c.unpaid.length}): ${c.unpaid.join(', ')}` : '🎉 Todo mundo pagou!',
+            c.paid.length ? `✅ Pagaram (${c.paid.length}): ${c.paid.join(', ')}` : null,
+        ].filter(Boolean).join('\n');
+    },
+    async shareCharge() {
+        this.generating = true;
+        try {
+            const el = document.getElementById('charge-card');
+            const blob = await renderToBlob(el, { scale: 1080 / el.offsetWidth });
+            await shareOrDownload(blob, 'solvplay-pagamentos.png', { title: this.state.event.title, text: this.chargeText });
+        } catch {
+            toast('Não foi possível gerar a imagem.', 'error');
+        } finally {
+            this.generating = false;
+        }
+    },
+
     playIcon(type) {
         return { score: '⚽', own_goal: '🙃', highlight: '🎬', save: '🧤', card: '🟨', sub: '🔁' }[type] || '•';
     },

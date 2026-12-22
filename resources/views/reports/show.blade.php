@@ -58,6 +58,29 @@
             @endif
         </div>
 
+        {{-- Avaliações --}}
+        @if($feedback['manager'] && ! $feedback['given'])
+            @include('partials.feedback.organizer', ['url' => route('organizer.events.feedback', $report->event), 'open' => request()->boolean('avaliar')])
+        @endif
+        @if($feedback['player'])
+            @include('partials.feedback.player', ['url' => route('feedback.player', $report->event), 'given' => $feedback['given'], 'myScore' => $feedback['my_score']])
+        @endif
+        @if($feedback['manager'] && $feedback['players_count'])
+            <div class="card card-pad">
+                <div class="flex items-center gap-3">
+                    <span class="mono text-3xl font-bold text-amber-500">★ {{ number_format($feedback['players_avg'], 1, ',', '') }}</span>
+                    <p class="text-sm text-muted">Avaliação dos jogadores<br><b class="text-ink">{{ $feedback['players_count'] }}</b> {{ $feedback['players_count'] === 1 ? 'avaliação' : 'avaliações' }} · só você vê</p>
+                </div>
+                @if($feedback['comments'])
+                    <ul class="mt-4 space-y-2">
+                        @foreach($feedback['comments'] as $c)
+                            <li class="rounded-xl bg-surface px-3 py-2 text-sm"><b>{{ $c['name'] }}</b> <span class="text-amber-500">{{ str_repeat('★', $c['score']) }}</span><p class="text-muted">{{ $c['comment'] }}</p></li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        @endif
+
         <div class="grid gap-5 md:grid-cols-2">
             {{-- Rankings --}}
             <section class="card card-pad">

@@ -20,6 +20,7 @@ class EventParticipant extends Model
             'checked_in_at' => 'datetime',
             'left_at' => 'datetime',
             'queued_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
     }
 

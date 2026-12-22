@@ -6,6 +6,7 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventSearchController;
+use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GeoController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\NotificationController;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::get('/', MapController::class)->name('home');
+Route::get('/manifest.webmanifest', \App\Http\Controllers\ManifestController::class)->name('manifest');
 Route::get('/api/events', EventSearchController::class)->middleware('throttle:120,1')->name('api.events');
 Route::get('/partidas/{event}', [EventController::class, 'show'])->name('events.show');
 Route::get('/partidas/{event}/ao-vivo', [EventController::class, 'live'])->name('events.live');
@@ -80,6 +82,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/partidas/{event}/participar', [ParticipationController::class, 'store'])->middleware('throttle:20,1')->name('participations.store');
     Route::post('/participacoes/{participant}/confirmar', [ParticipationController::class, 'confirm'])->name('participations.confirm');
     Route::delete('/participacoes/{participant}', [ParticipationController::class, 'destroy'])->name('participations.destroy');
+    Route::post('/partidas/{event}/avaliar', [FeedbackController::class, 'player'])->middleware('throttle:20,1')->name('feedback.player');
 
     // Assinatura / pagamentos
     Route::get('/assinatura', [BillingController::class, 'index'])->name('billing.index');
@@ -123,7 +126,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/partidas/{event}/avulso', [Organizer\ParticipantController::class, 'guest'])->name('participants.guest');
         Route::post('/partidas/{event}/me-incluir', [Organizer\ParticipantController::class, 'self'])->name('participants.self');
         Route::post('/participantes/{participant}/{action}', [Organizer\ParticipantController::class, 'action'])
-            ->whereIn('action', ['approve', 'reject', 'checkin', 'undo-checkin', 'rating', 'remove'])->name('participants.action');
+            ->whereIn('action', ['approve', 'reject', 'checkin', 'undo-checkin', 'rating', 'remove', 'paid', 'unpaid'])->name('participants.action');
 
         // times
         Route::post('/partidas/{event}/times', [Organizer\TeamController::class, 'build'])->name('teams.build');
@@ -145,6 +148,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/jogos/{game}', [Organizer\GameController::class, 'destroy'])->name('games.destroy');
         Route::post('/partidas/{event}/finalizar', [Organizer\GameController::class, 'finishEvent'])->name('events.finish');
         Route::post('/partidas/{event}/relatorio', [Organizer\GameController::class, 'regenerateReport'])->name('events.report');
+        Route::post('/partidas/{event}/feedback', [FeedbackController::class, 'organizer'])->middleware('throttle:20,1')->name('events.feedback');
     });
 
     /*
@@ -161,6 +165,8 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/partidas', [Admin\EventController::class, 'index'])->name('events.index');
         Route::post('/partidas/{event}/cancelar', [Admin\EventController::class, 'cancel'])->name('events.cancel');
+
+        Route::get('/feedback', [Admin\FeedbackController::class, 'index'])->name('feedback.index');
 
         Route::get('/planos', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::get('/planos/novo', [Admin\PlanController::class, 'create'])->name('plans.create');
