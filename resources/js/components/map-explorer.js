@@ -15,6 +15,7 @@ export default (config) => {
     sheet: 'peek', // peek | open (mobile)
     showFilters: false,
     located: false,
+    locating: false, // esperando o GPS antes da 1ª busca (sem localização salva)
 
     async init() {
         const { L, MarkerClusterGroup } = await loadLeaflet();
@@ -37,8 +38,16 @@ export default (config) => {
         priv._map.on('click', () => (this.selected = null));
         this.$watch('filters', () => this.queueSearch(0), { deep: true });
 
-        this.search();
-        if (!config.hasSavedLocation) this.locate(true);
+        if (config.hasSavedLocation) {
+            this.search();
+            return;
+        }
+        // Sem localização salva: espera o GPS (até 4s) antes da 1ª busca, para não
+        // mostrar por um instante as partidas do centro padrão (São Paulo).
+        this.locating = true;
+        await this.locate(true, 4000);
+        this.locating = false;
+        this.queueSearch(0);
     },
 
     queueSearch(delay = 350) {
@@ -113,9 +122,9 @@ export default (config) => {
         if (fly) priv._map.flyTo([ev.lat, ev.lng], Math.max(priv._map.getZoom(), 15), { duration: 0.6 });
     },
 
-    async locate(silent = false) {
+    async locate(silent = false, timeout = 10000) {
         try {
-            const pos = await getPosition();
+            const pos = await getPosition(timeout);
             this.located = true;
             priv._map.setView([pos.lat, pos.lng], 14);
             if (priv._me) priv._me.setLatLng([pos.lat, pos.lng]);

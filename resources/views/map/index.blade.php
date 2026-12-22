@@ -70,10 +70,13 @@
 
             {{-- lista --}}
             <div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-4 pb-6" @scroll.passive="if (sheet === 'peek' && $el.scrollTop > 8) sheet = 'open'">
-                <template x-if="loading && !events.length">
+                <template x-if="locating">
+                    <div class="py-8 text-center text-sm text-muted"><span class="mx-auto mb-3 block size-6 animate-spin rounded-full border-2 border-primary border-t-transparent"></span>Buscando sua localização…</div>
+                </template>
+                <template x-if="loading && !events.length && !locating">
                     <div class="space-y-2.5"><template x-for="i in 4"><div class="h-24 animate-pulse rounded-2xl bg-surface"></div></template></div>
                 </template>
-                <template x-if="!loading && !events.length">
+                <template x-if="!loading && !locating && !events.length">
                     <div class="py-8 text-center">
                         <p class="text-4xl">🏟️</p>
                         <p class="mt-2 text-sm font-semibold">Nenhuma partida nesta área</p>

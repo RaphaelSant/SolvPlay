@@ -27,9 +27,11 @@ export function meIcon(L) {
 export function getPosition(timeout = 10000) {
     return new Promise((resolve, reject) => {
         if (!navigator.geolocation) return reject(new Error('Seu navegador não suporta GPS.'));
+        // o timeout do navegador só conta depois que a pessoa responde ao pedido de permissão
+        const timer = setTimeout(() => reject(new Error('Não foi possível obter sua localização.')), timeout + 500);
         navigator.geolocation.getCurrentPosition(
-            (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-            (e) => reject(new Error(e.code === 1 ? 'Permissão de localização negada.' : 'Não foi possível obter sua localização.')),
+            (p) => { clearTimeout(timer); resolve({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+            (e) => { clearTimeout(timer); reject(new Error(e.code === 1 ? 'Permissão de localização negada.' : 'Não foi possível obter sua localização.')); },
             { enableHighAccuracy: true, timeout, maximumAge: 60000 },
         );
     });
