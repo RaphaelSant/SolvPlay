@@ -603,9 +603,9 @@
         </div>
 
         {{-- Empate: quem ganhou o par ou ímpar --}}
-        <div x-cloak x-show="drawModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="drawModal = null">
+        <div x-cloak x-show="drawModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @click.self="drawModal = null" @keydown.escape.window="drawModal = null">
             <template x-if="drawModal">
-                <div @click.outside="drawModal = null" class="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                <div class="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
                     <p class="text-3xl">✊✌️</p>
                     <h2 class="mt-1 text-xl">Empate! Quem ganhou o par ou ímpar?</h2>
                     <p class="mt-1 text-sm text-muted" x-text="state.event.draw_rule === 'stays' ? 'Quem ganhar fica em campo. Na tabela continua sendo empate.' : 'Saem os dois. Quem ganhar volta primeiro na fila.'"></p>
