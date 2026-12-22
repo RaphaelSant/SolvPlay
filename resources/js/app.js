@@ -11,6 +11,8 @@ import chart from './components/chart';
 import miniMap from './components/mini-map';
 import imageResize from './components/image-resize';
 import feedbackForm from './components/feedback-form';
+import qrCode from './components/qr-code';
+import tvPair from './components/tv-pair';
 import setupPwa from './pwa';
 
 window.Alpine = Alpine;
@@ -28,6 +30,8 @@ Alpine.data('chart', chart);
 Alpine.data('miniMap', miniMap);
 Alpine.data('imageResize', imageResize);
 Alpine.data('feedbackForm', feedbackForm);
+Alpine.data('qrCode', qrCode);
+Alpine.data('tvPair', tvPair);
 
 // Copiar texto para a área de transferência: <button x-data x-copy="'texto'">
 Alpine.directive('copy', (el, { expression }, { evaluate }) => {

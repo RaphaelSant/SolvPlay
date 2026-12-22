@@ -1,11 +1,23 @@
-<x-layouts.app :title="'Ao vivo — '.$event->title">
-    <div x-data="liveBoard({ url: @js(route('events.live.data', $event)) })" class="mx-auto max-w-3xl space-y-5">
-        <div class="flex items-center justify-between">
-            <div>
-                <a href="{{ route('events.show', $event) }}" class="text-xs font-semibold text-primary">← {{ $event->title }}</a>
-                <h1 class="mt-1 flex items-center gap-2 text-xl"><span class="live-dot"></span> Placar ao vivo</h1>
+<x-layouts.app :title="'Ao vivo — '.$event->title" :bare="$tv">
+    <div x-data="liveBoard({ url: @js($dataUrl), tv: @js($tv) })" @class(['mx-auto space-y-5', 'max-w-3xl' => ! $tv, 'max-w-6xl text-lg' => $tv])>
+        <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                @if($canView && ! $tv)
+                    <a href="{{ route('events.show', $event) }}" class="text-xs font-semibold text-primary">← {{ $event->title }}</a>
+                @else
+                    <p @class(['truncate font-semibold text-muted', 'text-xs' => ! $tv, 'text-base' => $tv])>{{ $event->sport->emoji }} {{ $event->title }}</p>
+                @endif
+                <h1 @class(['mt-1 flex items-center gap-2', 'text-xl' => ! $tv, 'text-3xl' => $tv])><span class="live-dot"></span> Placar ao vivo</h1>
             </div>
-            <span class="mono text-[11px] text-muted" x-show="s" x-text="'Atualizado ' + new Date(s?.updated_at).toLocaleTimeString('pt-BR')"></span>
+            @if($tv && $event->live_token)
+                {{-- TV: jogadores leem o QR e acompanham no celular --}}
+                <div class="flex shrink-0 items-center gap-3 rounded-2xl bg-white p-2 pr-4 shadow-sm">
+                    <div x-data="qrCode(@js($event->liveShareUrl()))" class="size-24"></div>
+                    <p class="text-sm leading-tight text-muted">Acompanhe<br>no celular</p>
+                </div>
+            @else
+                <span class="mono text-[11px] text-muted" x-show="s" x-text="'Atualizado ' + new Date(s?.updated_at).toLocaleTimeString('pt-BR')"></span>
+            @endif
         </div>
 
         <template x-if="!s"><div class="h-48 animate-pulse rounded-3xl bg-white"></div></template>

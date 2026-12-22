@@ -575,13 +575,14 @@ class GameService
             return ['queue' => [], 'fill' => []];
         }
         $size = max(1, (int) $event->players_per_team);
-        $teams = $event->teams()->withCount('members')->get()->keyBy('id');
+        $teams = $event->teams()->withCount('members')->with('members.user:id,name')->get()->keyBy('id');
         $inField = $current ? [$current->home_team_id, $current->away_team_id] : [];
         $queue = collect($this->waitingQueue($event))->reject(fn ($id) => in_array($id, $inField, true))
             ->map(fn ($id) => [
                 'id' => $id, 'name' => $teams[$id]->name, 'color' => $teams[$id]->color,
                 'count' => $teams[$id]->members_count, 'size' => $size,
                 'incomplete' => $teams[$id]->members_count < $size,
+                'players' => $teams[$id]->members->map(fn ($m) => $m->short_name)->values()->all(),
             ])->values()->all();
 
         $fill = [];

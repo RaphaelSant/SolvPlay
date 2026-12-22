@@ -140,6 +140,18 @@ class GameController extends Controller
         return $this->done($event, $rule === 'stays' ? 'Empate: quem ganhar o par ou ímpar fica.' : 'Empate: saem os dois; quem ganhar o par ou ímpar volta primeiro.');
     }
 
+    /** Link secreto do telão para mandar no grupo; regenerate=1 invalida o anterior. */
+    public function liveLink(Request $request, Event $event)
+    {
+        Gate::authorize('manage', $event);
+        $regenerate = $request->boolean('regenerate');
+
+        return response()->json([
+            'url' => $event->liveShareUrl($regenerate),
+            'message' => $regenerate ? 'Novo link gerado. O anterior parou de funcionar.' : null,
+        ]);
+    }
+
     public function reopen(Game $game)
     {
         Gate::authorize('manage', $game->event);

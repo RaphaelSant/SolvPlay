@@ -19,6 +19,8 @@
         'gameDestroy' => route('organizer.games.destroy', $ph),
         'finishEvent' => route('organizer.events.finish', $event),
         'drawRule' => route('organizer.events.draw-rule', $event),
+        'liveLink' => route('organizer.events.live-link', $event),
+        'tvPair' => route('tv.pair.store'),
         'managers' => route('organizer.managers.store', $event),
         'managerDestroy' => route('organizer.managers.destroy', [$event, $ph]),
         'timer' => route('organizer.games.timer', $ph),
@@ -47,6 +49,7 @@
                 <span class="badge ring-1 ring-inset bg-primary-50 text-primary ring-primary/15" x-text="state.event.status_label"></span>
                 <a href="{{ route('events.show', $event) }}" class="btn-outline btn-sm"><x-icon name="eye" class="size-4"/>Página</a>
                 <a href="{{ route('events.live', $event) }}" target="_blank" class="btn-outline btn-sm"><x-icon name="external" class="size-4"/>Telão</a>
+                <button type="button" @click="openLiveShare()" class="btn-outline btn-sm"><x-icon name="share" class="size-4"/>Compartilhar telão</button>
                 @if($isOwner && $event->isEditable())
                     <a href="{{ route('organizer.events.edit', $event) }}" class="btn-outline btn-sm"><x-icon name="edit" class="size-4"/>Editar</a>
                 @endif
@@ -629,6 +632,35 @@
                     </div>
                 </div>
             </template>
+        </div>
+
+        {{-- Compartilhar telão: link secreto para o grupo + conectar TV --}}
+        <div x-cloak x-show="liveShareOpen" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @click.self="liveShareOpen = false" @keydown.escape.window="liveShareOpen = false">
+            <div class="max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg">📺 Compartilhar telão</h2>
+                    <button type="button" @click="liveShareOpen = false" class="btn-ghost btn-sm" aria-label="Fechar"><x-icon name="x" class="size-5"/></button>
+                </div>
+                <p class="mt-1 text-sm text-muted">Quem tiver o link vê placar, próximos times e jogadores em tempo real, sem precisar de conta. Só leitura.</p>
+                <div class="mt-4 flex gap-2">
+                    <input readonly :value="liveUrl || 'Gerando link…'" class="input mono min-w-0 flex-1 text-xs" aria-label="Link do telão" @focus="$el.select()">
+                    <button type="button" @click="copyLiveLink()" :disabled="!liveUrl" class="btn-outline btn-icon" aria-label="Copiar"><x-icon name="copy" class="size-4"/></button>
+                </div>
+                <div class="mt-2 grid grid-cols-2 gap-2">
+                    <button type="button" @click="whatsapp(liveShareText)" :disabled="!liveUrl" class="btn bg-[#25D366] text-white hover:brightness-95"><x-icon name="whatsapp" class="size-4"/>WhatsApp</button>
+                    <button type="button" @click="shareLiveLink()" :disabled="!liveUrl" class="btn-outline"><x-icon name="share" class="size-4"/>Mais opções</button>
+                </div>
+                <button type="button" @click="regenerateLiveLink()" :disabled="busy || !liveUrl" class="mt-2 text-xs font-semibold text-muted underline-offset-2 hover:underline">Gerar novo link (o anterior para de funcionar)</button>
+
+                <div class="mt-5 border-t border-line pt-4">
+                    <h3 class="text-base">Conectar uma TV</h3>
+                    <p class="mt-1 text-sm text-muted">Na TV, abra <b class="mono text-ink">{{ str_replace(['https://', 'http://'], '', route('tv.show')) }}</b>. Leia o QR com o celular ou digite aqui o código que aparecer.</p>
+                    <form @submit.prevent="pairTv()" class="mt-3 flex gap-2">
+                        <input x-model="tvCode" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="Código" class="input mono min-w-0 flex-1 text-center text-lg uppercase tracking-[0.25em]" aria-label="Código da TV">
+                        <button type="submit" :disabled="busy || tvCode.trim().length < 6" class="btn-accent">Conectar</button>
+                    </form>
+                </div>
+            </div>
         </div>
 
         {{-- Cobrança no grupo: prévia da imagem + compartilhar --}}

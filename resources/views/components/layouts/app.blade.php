@@ -1,4 +1,4 @@
-@props(['title' => null, 'full' => false, 'description' => null, 'meta' => null])
+@props(['title' => null, 'full' => false, 'bare' => false, 'description' => null, 'meta' => null])
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -7,6 +7,7 @@
 <body class="flex min-h-dvh flex-col">
     <x-flash/>
 
+    @unless($bare)
     <header class="sticky top-0 z-[1000] border-b border-line/80 bg-white/85 backdrop-blur-md">
         <div class="mx-auto flex h-14 max-w-7xl items-center gap-3 px-3 sm:h-16 sm:px-6">
             <a href="{{ route('home') }}" aria-label="SolvPlay — início"><x-logo/></a>
@@ -34,12 +35,13 @@
             </div>
         </div>
     </header>
+    @endunless
 
-    <main @class(['w-full flex-1', 'pb-24 md:pb-10' => ! $full, 'mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8' => ! $full])>
+    <main @class(['w-full flex-1', 'pb-24 md:pb-10' => ! $full && ! $bare, 'mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-8' => ! $full])>
         {{ $slot }}
     </main>
 
-    @unless($full)
+    @unless($full || $bare)
         <footer class="hidden border-t border-line bg-white py-6 md:block">
             <div class="mx-auto flex max-w-7xl items-center justify-between px-6 text-xs text-muted">
                 <x-logo compact/>
@@ -50,6 +52,7 @@
     @endunless
 
     {{-- Navegação inferior (mobile) --}}
+    @unless($bare)
     <nav class="safe-bottom fixed inset-x-0 bottom-0 z-[1010] border-t border-line bg-white/95 backdrop-blur-md md:hidden" aria-label="Navegação principal">
         <div class="mx-auto grid max-w-md grid-cols-4 px-2 pt-1.5">
             @php
@@ -72,5 +75,6 @@
             @endforeach
         </div>
     </nav>
+    @endunless
 </body>
 </html>

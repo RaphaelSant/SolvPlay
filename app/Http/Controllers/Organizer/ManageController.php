@@ -75,7 +75,7 @@ class ManageController extends Controller
                 'players_per_team' => $event->players_per_team, 'draw_rule' => $event->draw_rule ?? 'both_leave',
                 'suggested_teams' => $builder->suggestedTeamCount($event, max(2, $eligible)),
                 'eligible' => $eligible,
-                'title' => $event->title, 'url' => route('events.show', $event),
+                'uuid' => $event->uuid, 'title' => $event->title, 'url' => route('events.show', $event),
                 'when' => \Illuminate\Support\Str::ucfirst($event->starts_at->translatedFormat('D, d/m · H\\hi')),
                 'venue' => $event->venue?->name,
                 'price_cents' => (int) $event->price_cents, 'pix_key' => $event->pix_key,

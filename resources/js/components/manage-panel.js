@@ -27,6 +27,9 @@ export default (config) => ({
     lateModal: null, // participante atrasado a encaixar
     chargeOpen: false,
     drawModal: null, // jogo empatado aguardando o par ou ímpar
+    liveShareOpen: false,
+    liveUrl: null,
+    tvCode: '',
     drawPick: null, // 'home' | 'away' | 'random' | 'skip' — só encerra ao confirmar
     generating: false,
     scorer: '',
@@ -66,7 +69,7 @@ export default (config) => ({
     },
 
     async refresh() {
-        if (this.busy || this.scoreModal || this.subModal || this.lateModal || this.chargeOpen || this.drawModal) return;
+        if (this.busy || this.scoreModal || this.subModal || this.lateModal || this.chargeOpen || this.drawModal || this.liveShareOpen) return;
         this.setState(await api(this.urls.state));
     },
 
@@ -316,6 +319,45 @@ export default (config) => ({
     },
     finishEvent() {
         if (confirm('Finalizar o evento e gerar o relatório? Jogos em andamento serão encerrados com o placar atual.')) this.act(this.urls.finishEvent);
+    },
+    // ---- Telão compartilhado e TV -----------------------------------------
+    async openLiveShare() {
+        this.liveShareOpen = true;
+        if (!this.liveUrl) {
+            const res = await this.act(this.urls.liveLink);
+            if (res?.url) this.liveUrl = res.url;
+        }
+    },
+    async regenerateLiveLink() {
+        if (!confirm('Gerar um novo link? Quem tem o link antigo (inclusive TVs conectadas) para de ver o telão.')) return;
+        const res = await this.act(this.urls.liveLink, { regenerate: true });
+        if (res?.url) this.liveUrl = res.url;
+    },
+    get liveShareText() {
+        return `📺 Acompanhe ao vivo: ${this.state.event.title}\nPlacar, próximos times e jogadores em tempo real:\n${this.liveUrl}`;
+    },
+    async copyLiveLink() {
+        try {
+            await navigator.clipboard.writeText(this.liveUrl);
+            toast('Link copiado!');
+        } catch {
+            toast('Não foi possível copiar. Segure o link para copiar.', 'error');
+        }
+    },
+    async shareLiveLink() {
+        if (navigator.share) {
+            try {
+                await navigator.share({ title: this.state.event.title, text: '📺 Acompanhe ao vivo', url: this.liveUrl });
+            } catch {
+                /* cancelado */
+            }
+        } else {
+            this.copyLiveLink();
+        }
+    },
+    async pairTv() {
+        const res = await this.act(this.urls.tvPair, { code: this.tvCode, event: this.state.event.uuid });
+        if (res) this.tvCode = '';
     },
     // ---- Pagamentos e mensagens para o grupo ------------------------------
     brl(cents) {

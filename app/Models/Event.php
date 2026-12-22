@@ -118,6 +118,21 @@ class Event extends Model
         return $user && ($this->isOwnedBy($user) || $this->managers()->whereKey($user->id)->exists());
     }
 
+    /** Link secreto do telão (abre sem login, só leitura). $regenerate invalida o anterior. */
+    public function liveShareUrl(bool $regenerate = false, bool $tv = false): string
+    {
+        if ($regenerate || ! $this->live_token) {
+            $this->forceFill(['live_token' => Str::random(32)])->save();
+        }
+
+        return route('events.live', array_filter([$this, 't' => $this->live_token, 'tv' => $tv ? 1 : null]));
+    }
+
+    public function hasLiveToken(?string $token): bool
+    {
+        return $this->live_token && is_string($token) && hash_equals($this->live_token, $token);
+    }
+
     public function acceptsRequests(): bool
     {
         // aceita pedidos até 1h após o horário de início (atrasados ainda chegam)

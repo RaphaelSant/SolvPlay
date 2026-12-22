@@ -15,10 +15,24 @@ export default (config) => ({
         await this.load();
         this._stop = poll(() => this.load(), 5000);
         this._tick = setInterval(() => (this.now = Date.now()), 500);
+        if (config.tv) this.keepAwake();
     },
     destroy() {
         this._stop?.();
         clearInterval(this._tick);
+    },
+    /** Modo TV: impede a tela de apagar (quando o navegador permite). */
+    async keepAwake() {
+        if (!('wakeLock' in navigator)) return;
+        const request = async () => {
+            try {
+                await navigator.wakeLock.request('screen');
+            } catch {
+                /* sem permissão: segue sem */
+            }
+        };
+        await request();
+        document.addEventListener('visibilitychange', () => !document.hidden && request());
     },
     get clock() {
         return clockOf(this.s?.current?.timer, this.receivedAt, this.now);

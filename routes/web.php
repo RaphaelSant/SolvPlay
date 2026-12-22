@@ -15,6 +15,7 @@ use App\Http\Controllers\PageController;
 use App\Http\Controllers\ParticipationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\TvController;
 use App\Http\Controllers\Webhook\AsaasWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,6 +30,8 @@ Route::get('/api/events', EventSearchController::class)->middleware('throttle:12
 Route::get('/partidas/{event}', [EventController::class, 'show'])->name('events.show');
 Route::get('/partidas/{event}/ao-vivo', [EventController::class, 'live'])->name('events.live');
 Route::get('/partidas/{event}/ao-vivo.json', [EventController::class, 'liveData'])->middleware('throttle:60,1')->name('events.live.data');
+Route::get('/tv', [TvController::class, 'show'])->middleware('throttle:20,1')->name('tv.show');
+Route::get('/tv/status', [TvController::class, 'status'])->middleware('throttle:90,1')->name('tv.status');
 Route::get('/relatorio/{report}', [ReportController::class, 'show'])->name('reports.show');
 Route::get('/planos', [BillingController::class, 'plans'])->name('plans');
 Route::get('/privacidade', [PageController::class, 'privacy'])->name('privacy');
@@ -61,6 +64,10 @@ Route::middleware('auth')->group(function () {
     // Geocodificação (proxy com cache para o Nominatim)
     Route::get('/geo/search', [GeoController::class, 'search'])->middleware('throttle:30,1')->name('geo.search');
     Route::get('/geo/reverse', [GeoController::class, 'reverse'])->middleware('throttle:30,1')->name('geo.reverse');
+
+    // Conectar TV ao telão (celular do organizador)
+    Route::get('/tv/parear/{code?}', [TvController::class, 'pairForm'])->name('tv.pair');
+    Route::post('/tv/parear', [TvController::class, 'pair'])->middleware('throttle:20,1')->name('tv.pair.store');
 
     // Painel do jogador
     Route::get('/painel', DashboardController::class)->name('dashboard');
@@ -147,6 +154,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/jogos/{game}/reabrir', [Organizer\GameController::class, 'reopen'])->name('games.reopen');
         Route::delete('/jogos/{game}', [Organizer\GameController::class, 'destroy'])->name('games.destroy');
         Route::post('/partidas/{event}/finalizar', [Organizer\GameController::class, 'finishEvent'])->name('events.finish');
+        Route::post('/partidas/{event}/link-telao', [Organizer\GameController::class, 'liveLink'])->middleware('throttle:20,1')->name('events.live-link');
         Route::post('/partidas/{event}/regra-empate', [Organizer\GameController::class, 'drawRule'])->name('events.draw-rule');
         Route::post('/partidas/{event}/relatorio', [Organizer\GameController::class, 'regenerateReport'])->name('events.report');
         Route::post('/partidas/{event}/feedback', [FeedbackController::class, 'organizer'])->middleware('throttle:20,1')->name('events.feedback');

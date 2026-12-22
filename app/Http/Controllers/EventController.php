@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ParticipantStatus;
 use App\Models\Event;
 use App\Services\MatchStatsService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class EventController extends Controller
@@ -26,20 +27,39 @@ class EventController extends Controller
         ]);
     }
 
-    public function live(Event $event)
+    public function live(Request $request, Event $event)
     {
-        Gate::authorize('view', $event);
+        $token = $this->authorizeLive($request, $event);
         $event->load(['sport', 'venue']);
 
-        return view('events.live', ['event' => $event]);
+        return view('events.live', [
+            'event' => $event,
+            'dataUrl' => route('events.live.data', array_filter([$event, 't' => $token])),
+            'tv' => $request->boolean('tv'),
+            'canView' => Gate::allows('view', $event),
+        ]);
     }
 
     /** Estado ao vivo (placar, times, tabela) para polling. */
-    public function liveData(Event $event, MatchStatsService $stats)
+    public function liveData(Request $request, Event $event, MatchStatsService $stats)
     {
-        Gate::authorize('view', $event);
+        $this->authorizeLive($request, $event);
 
         return response()->json($this->liveState($event, $stats));
+    }
+
+    /**
+     * Telão: quem pode ver a partida, ou quem tem o link secreto (?t=). Devolve o token aceito
+     * (para repassar ao polling) ou null quando o acesso veio pela policy.
+     */
+    private function authorizeLive(Request $request, Event $event): ?string
+    {
+        if (Gate::allows('view', $event)) {
+            return $event->hasLiveToken($request->query('t')) ? $request->query('t') : null;
+        }
+        abort_unless($event->hasLiveToken($request->query('t')), 403);
+
+        return $request->query('t');
     }
 
     public static function liveState(Event $event, MatchStatsService $stats): array
