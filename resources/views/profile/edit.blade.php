@@ -25,7 +25,13 @@
                 <x-field label="Cidade" name="city"><input id="city" name="city" value="{{ old('city', $user->city) }}" class="input"></x-field>
             </div>
             <x-field label="Bio" name="bio" hint="Até 280 caracteres"><textarea id="bio" name="bio" rows="2" maxlength="280" class="input">{{ old('bio', $user->bio) }}</textarea></x-field>
-            <x-field label="Foto" name="avatar" hint="JPG, PNG ou WebP até 2 MB"><input id="avatar" type="file" name="avatar" accept="image/jpeg,image/png,image/webp" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-primary-50 file:px-3 file:py-1 file:text-sm file:font-semibold file:text-primary"></x-field>
+            <x-field label="Foto" name="avatar" hint="JPG, PNG ou WebP. Fotos do celular são reduzidas automaticamente.">
+                <div x-data="imageResize({ max: 1024 })" class="flex items-center gap-3">
+                    <img x-show="preview" x-cloak :src="preview" alt="Prévia da nova foto" class="size-14 shrink-0 rounded-full object-cover ring-2 ring-primary/20">
+                    <input id="avatar" type="file" name="avatar" accept="image/*" @change="pick($event)" class="input file:mr-3 file:rounded-lg file:border-0 file:bg-primary-50 file:px-3 file:py-1 file:text-sm file:font-semibold file:text-primary">
+                    <span x-show="working" x-cloak class="size-5 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-label="Preparando foto"></span>
+                </div>
+            </x-field>
             <div>
                 <p class="label">Esportes favoritos</p>
                 <div class="flex flex-wrap gap-2">

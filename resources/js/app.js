@@ -9,6 +9,7 @@ import reportShare from './components/report-share';
 import paymentStatus from './components/payment-status';
 import chart from './components/chart';
 import miniMap from './components/mini-map';
+import imageResize from './components/image-resize';
 
 window.Alpine = Alpine;
 window.api = api;
@@ -23,6 +24,7 @@ Alpine.data('reportShare', reportShare);
 Alpine.data('paymentStatus', paymentStatus);
 Alpine.data('chart', chart);
 Alpine.data('miniMap', miniMap);
+Alpine.data('imageResize', imageResize);
 
 // Copiar texto para a área de transferência: <button x-data x-copy="'texto'">
 Alpine.directive('copy', (el, { expression }, { evaluate }) => {
