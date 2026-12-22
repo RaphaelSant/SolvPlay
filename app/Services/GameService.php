@@ -92,12 +92,16 @@ class GameService
 
             if (! $last) {
                 [$h, $a] = [$queue[0], $queue[1]];
-            } elseif ($last->result === 'draw') {
+            } elseif ($last->result === 'draw' && ! $last->drawStays()) {
+                // saem os dois; quem ganhou o par ou ímpar volta primeiro (já vem antes na fila)
                 $rest = array_values(array_diff($queue, [$last->home_team_id, $last->away_team_id]));
-                [$h, $a] = count($rest) >= 2 ? [$rest[0], $rest[1]] : [$last->home_team_id, $last->away_team_id];
+                $pair = $last->draw_winner_team_id && (int) $last->draw_winner_team_id === (int) $last->away_team_id
+                    ? [$last->away_team_id, $last->home_team_id] : [$last->home_team_id, $last->away_team_id];
+                [$h, $a] = count($rest) >= 2 ? [$rest[0], $rest[1]] : $pair;
             } else {
-                $h = $last->winner_team_id;
-                $a = collect($queue)->first(fn ($id) => $id !== $h && $id !== $last->loserTeamId()) ?? $last->loserTeamId();
+                $h = $last->stayingTeamId();
+                $out = $h === (int) $last->home_team_id ? $last->away_team_id : $last->home_team_id;
+                $a = collect($queue)->first(fn ($id) => $id !== $h && $id !== $out) ?? $out;
                 if (! in_array($a, $queue, true)) {
                     $a = collect($queue)->first(fn ($id) => $id !== $h);
                 }
@@ -120,9 +124,13 @@ class GameService
         $after = $event->teams()->whereHas('members')->pluck('queued_after', 'id')->all();
         $teams = array_keys($after);
         $lastPlayed = [];
-        foreach ($event->games()->get(['id', 'sequence', 'home_team_id', 'away_team_id']) as $g) {
+        foreach ($event->games()->get(['id', 'sequence', 'home_team_id', 'away_team_id', 'draw_winner_team_id']) as $g) {
             $lastPlayed[$g->home_team_id] = $g->sequence;
             $lastPlayed[$g->away_team_id] = $g->sequence;
+            if ($g->draw_winner_team_id) {
+                // empate: quem ganhou o par ou ímpar fica à frente de quem saiu junto
+                $lastPlayed[$g->draw_winner_team_id] = $g->sequence - 0.25;
+            }
         }
         $key = fn ($id) => $lastPlayed[$id] ?? (isset($after[$id]) ? $after[$id] + 0.5 : 0);
         usort($teams, fn ($a, $b) => $key($a) <=> $key($b) ?: $a <=> $b);
@@ -332,12 +340,30 @@ class GameService
         });
     }
 
-    public function finish(Game $game): Game
+    /**
+     * Encerra o jogo. Em empate, `$drawWinner` (ou `$randomDraw`) registra quem ganhou o par
+     * ou ímpar: na regra "stays" ele fica em campo; na "both_leave" volta primeiro na fila.
+     * O jogo continua contando como empate nas estatísticas.
+     */
+    public function finish(Game $game, ?int $drawWinner = null, bool $randomDraw = false, bool $requireTiebreak = true): Game
     {
-        return DB::transaction(function () use ($game) {
+        return DB::transaction(function () use ($game, $drawWinner, $randomDraw, $requireTiebreak) {
             $game = Game::whereKey($game->id)->lockForUpdate()->firstOrFail();
             $this->closePause($game);
             $result = $game->home_score <=> $game->away_score;
+            $teams = [(int) $game->home_team_id, (int) $game->away_team_id];
+            if ($result === 0 && $game->status !== GameStatus::Finished) {
+                if ($randomDraw) {
+                    $drawWinner = $teams[random_int(0, 1)];
+                }
+                if ($drawWinner !== null && ! in_array($drawWinner, $teams, true)) {
+                    throw new DomainRuleException('Escolha um dos dois times do jogo.');
+                }
+                if ($drawWinner === null && $requireTiebreak && $game->event->draw_rule === 'stays') {
+                    throw new DomainRuleException('Empate! Diga quem ganhou o par ou ímpar.');
+                }
+                $game->draw_winner_team_id = $drawWinner;
+            }
             $game->fill([
                 'status' => GameStatus::Finished,
                 'result' => match ($result) { 1 => 'home', -1 => 'away', default => 'draw' },
@@ -381,7 +407,7 @@ class GameService
                     }
                 }
             }
-            $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'finished_at' => null, 'rotation' => null, 'paused_at' => null]);
+            $game->update(['status' => GameStatus::Live, 'result' => null, 'winner_team_id' => null, 'draw_winner_team_id' => null, 'finished_at' => null, 'rotation' => null, 'paused_at' => null]);
             $game->round->update(['status' => 'open']);
         });
 
@@ -408,7 +434,7 @@ class GameService
         }
         DB::transaction(function () use ($event) {
             foreach ($event->games()->where('status', GameStatus::Live->value)->get() as $g) {
-                $this->finish($g);
+                $this->finish($g, requireTiebreak: false);
             }
             $event->games()->where('status', GameStatus::Scheduled->value)->whereDoesntHave('plays')->delete();
             $event->rounds()->whereDoesntHave('games')->delete();
@@ -462,7 +488,7 @@ class GameService
     {
         $event = $game->event;
         $size = max(1, (int) $event->players_per_team);
-        $plan = $this->planPeladaFill($game, (string) $game->result);
+        $plan = $this->planPeladaFill($game, $game->rotationResult());
         $leaving = $plan['leaving'];
         $pool = $plan['rest'];
 
@@ -561,7 +587,11 @@ class GameService
         $fill = [];
         if ($current && $event->team_mode === TeamMode::Pelada && collect($queue)->contains('incomplete', true)) {
             $names = $event->participants()->with('user:id,name')->get()->keyBy('id');
-            foreach (['home' => $current->away_team_id, 'away' => $current->home_team_id, 'draw' => null] as $result => $loser) {
+            $results = ['home' => $current->away_team_id, 'away' => $current->home_team_id];
+            if ($event->draw_rule !== 'stays') {
+                $results['draw'] = null; // na regra "fica", empate = quem perder o par ou ímpar sai (igual às linhas acima)
+            }
+            foreach ($results as $result => $loser) {
                 foreach ($this->planPeladaFill($current, $result)['fills'] as $f) {
                     $fill[] = [
                         'result' => $result,
@@ -574,7 +604,7 @@ class GameService
             }
         }
 
-        return ['queue' => $queue, 'fill' => $fill];
+        return ['queue' => $queue, 'fill' => $fill, 'draw_rule' => $event->draw_rule ?? 'both_leave'];
     }
 
     /** @return array{participant_id: int, from: ?int, to: int, queued_at?: string} */

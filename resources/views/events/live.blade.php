@@ -95,6 +95,7 @@
                         <span class="truncate text-right" :class="g.result === 'home' && 'font-semibold'" x-text="g.home.name"></span>
                         <span class="mono rounded-lg bg-surface px-2 py-0.5 font-semibold" x-text="g.home.score + ' x ' + g.away.score"></span>
                         <span class="truncate" :class="g.result === 'away' && 'font-semibold'" x-text="g.away.name"></span>
+                        <span x-show="g.draw_winner" class="col-span-3 col-start-2 -mt-1 text-center text-[11px] text-amber-700" x-text="'par ou ímpar: ' + g.draw_winner"></span>
                     </li>
                 </template>
             </ul>

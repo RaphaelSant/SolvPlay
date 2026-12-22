@@ -24,7 +24,9 @@
                             <span x-show="f.players.length && f.players.length < f.need" class="text-xs" x-text="'(faltam ' + (f.need - f.players.length) + ')'"></span>
                         </li>
                     </template>
+                    <li x-show="{{ $src }}.draw_rule === 'stays'">Empate → par ou ímpar: <b>quem perder sai</b> (como acima)</li>
                 </ul>
+                <p x-show="{{ $src }}.draw_rule !== 'stays' && ({{ $src }}.fill || []).some((f) => f.team === t.name)" class="mt-1 text-xs">No empate, quem ganhar o par ou ímpar volta primeiro na fila.</p>
                 <p x-show="!({{ $src }}.fill || []).some((f) => f.team === t.name)" class="text-xs">{{ $big ? 'O organizador vai completar o time antes do jogo.' : 'Fora do modo pelada: complete manualmente na aba Times.' }}</p>
             </div>
         </template>

@@ -26,6 +26,7 @@ export default (config) => ({
     subLeaves: false,
     lateModal: null, // participante atrasado a encaixar
     chargeOpen: false,
+    drawModal: null, // jogo empatado aguardando o par ou ímpar
     generating: false,
     scorer: '',
     assist: '',
@@ -64,7 +65,7 @@ export default (config) => ({
     },
 
     async refresh() {
-        if (this.busy || this.scoreModal || this.subModal || this.lateModal || this.chargeOpen) return;
+        if (this.busy || this.scoreModal || this.subModal || this.lateModal || this.chargeOpen || this.drawModal) return;
         this.setState(await api(this.urls.state));
     },
 
@@ -279,7 +280,19 @@ export default (config) => ({
         this.act(this.url('start', g.id));
     },
     finishGame(g) {
+        if (g.home.score === g.away.score) {
+            this.drawModal = g;
+            return;
+        }
         if (confirm(`Encerrar o jogo ${g.sequence} com ${g.home.score} x ${g.away.score}?`)) this.act(this.url('finish', g.id));
+    },
+    async finishDraw(teamId, random = false) {
+        const g = this.drawModal;
+        const res = await this.act(this.url('finish', g.id), { draw_winner_team_id: teamId, draw_random: random });
+        if (res) this.drawModal = null;
+    },
+    setDrawRule(rule) {
+        if (rule !== this.state.event.draw_rule) this.act(this.urls.drawRule, { rule });
     },
     reopenGame(g) {
         this.act(this.url('reopen', g.id));

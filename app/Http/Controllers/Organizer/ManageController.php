@@ -72,7 +72,7 @@ class ManageController extends Controller
                 'status' => $event->status->value, 'status_label' => $event->status->label(),
                 'teams_locked' => $event->teams_locked, 'team_mode' => $event->team_mode?->value,
                 'max' => $event->max_participants, 'occupied' => $event->occupiedSlots(),
-                'players_per_team' => $event->players_per_team,
+                'players_per_team' => $event->players_per_team, 'draw_rule' => $event->draw_rule ?? 'both_leave',
                 'suggested_teams' => $builder->suggestedTeamCount($event, max(2, $eligible)),
                 'eligible' => $eligible,
                 'title' => $event->title, 'url' => route('events.show', $event),

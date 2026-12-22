@@ -62,6 +62,33 @@ class Game extends Model
     }
 
     /** Tempo de bola rolando, em segundos, descontando pausas. */
+    public function drawWinnerTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'draw_winner_team_id');
+    }
+
+    /** Empate decidido no par ou ímpar com a regra "quem ganha fica". */
+    public function drawStays(): bool
+    {
+        return $this->result === 'draw' && $this->draw_winner_team_id && $this->event->draw_rule === 'stays';
+    }
+
+    /** Time que permanece em campo (vencedor, ou quem ganhou o par ou ímpar na regra "fica"). */
+    public function stayingTeamId(): ?int
+    {
+        return $this->drawStays() ? (int) $this->draw_winner_team_id : $this->winner_team_id;
+    }
+
+    /** Resultado usado no rodízio: na regra "fica", o empate vira vitória de quem ganhou o par ou ímpar. */
+    public function rotationResult(): string
+    {
+        if ($this->drawStays()) {
+            return (int) $this->draw_winner_team_id === (int) $this->home_team_id ? 'home' : 'away';
+        }
+
+        return (string) $this->result;
+    }
+
     public function elapsedSeconds(): int
     {
         if (! $this->started_at) {

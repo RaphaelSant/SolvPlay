@@ -147,6 +147,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/jogos/{game}/reabrir', [Organizer\GameController::class, 'reopen'])->name('games.reopen');
         Route::delete('/jogos/{game}', [Organizer\GameController::class, 'destroy'])->name('games.destroy');
         Route::post('/partidas/{event}/finalizar', [Organizer\GameController::class, 'finishEvent'])->name('events.finish');
+        Route::post('/partidas/{event}/regra-empate', [Organizer\GameController::class, 'drawRule'])->name('events.draw-rule');
         Route::post('/partidas/{event}/relatorio', [Organizer\GameController::class, 'regenerateReport'])->name('events.report');
         Route::post('/partidas/{event}/feedback', [FeedbackController::class, 'organizer'])->middleware('throttle:20,1')->name('events.feedback');
     });

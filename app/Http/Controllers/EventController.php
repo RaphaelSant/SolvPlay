@@ -65,6 +65,7 @@ class EventController extends Controller
         $mapGame = fn ($g) => [
             'id' => $g->id, 'sequence' => $g->sequence, 'round_id' => $g->round_id, 'status' => $g->status->value,
             'status_label' => $g->status->label(), 'result' => $g->result,
+            'draw_winner' => $g->draw_winner_team_id ? ($g->draw_winner_team_id === $g->home_team_id ? $g->homeTeam->name : $g->awayTeam->name) : null,
             'timer' => ['duration' => $g->duration_seconds, 'elapsed' => $g->elapsedSeconds(),
                 'running' => $g->status->value === 'live' && ! $g->paused_at, 'paused' => (bool) $g->paused_at],
             'home' => ['id' => $g->home_team_id, 'name' => $g->homeTeam->name, 'color' => $g->homeTeam->color, 'score' => $g->home_score],
@@ -81,6 +82,7 @@ class EventController extends Controller
             'status' => $event->status->value,
             'status_label' => $event->status->label(),
             'teams_locked' => $event->teams_locked,
+            'draw_rule' => $event->draw_rule ?? 'both_leave',
             'score_label' => $event->sport->score_label,
             'current' => $current ? $mapGame($current) : null,
             'games' => $s['games']->map($mapGame)->values(),

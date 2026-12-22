@@ -110,11 +110,18 @@ class GameController extends Controller
         return $this->done($event, 'Lance removido.');
     }
 
-    public function finish(Game $game)
+    public function finish(\Illuminate\Http\Request $request, Game $game)
     {
         Gate::authorize('manage', $game->event);
-        $g = $this->games->finish($game)->load(['homeTeam', 'awayTeam', 'winnerTeam']);
+        $d = $request->validate(['draw_winner_team_id' => ['nullable', 'integer'], 'draw_random' => ['nullable', 'boolean']]);
+        $random = (bool) ($d['draw_random'] ?? false);
+        $g = $this->games->finish($game, isset($d['draw_winner_team_id']) ? (int) $d['draw_winner_team_id'] : null, $random)
+            ->load(['homeTeam', 'awayTeam', 'winnerTeam', 'drawWinnerTeam', 'event']);
         $msg = $g->result === 'draw' ? "Empate em {$g->home_score} x {$g->away_score}." : "Vitória do {$g->winnerTeam->name}! ({$g->home_score} x {$g->away_score})";
+        if ($g->drawWinnerTeam) {
+            $msg .= ($random ? ' 🎲 Sorteio: ' : ' ').$g->drawWinnerTeam->name.' venceu o par ou ímpar'
+                .($g->event->draw_rule === 'stays' ? ' e fica.' : ' e volta primeiro na fila.');
+        }
         if ($g->rotation) {
             $names = \App\Models\EventParticipant::whereIn('id', array_column($g->rotation, 'participant_id'))->get()->map->short_name->join(', ');
             $to = \App\Models\Team::whereIn('id', array_unique(array_column($g->rotation, 'to')))->pluck('name')->join(' e ');
@@ -122,6 +129,15 @@ class GameController extends Controller
         }
 
         return $this->done($game->event, $msg);
+    }
+
+    public function drawRule(\Illuminate\Http\Request $request, \App\Models\Event $event)
+    {
+        Gate::authorize('manage', $event);
+        $rule = $request->validate(['rule' => ['required', 'in:both_leave,stays']])['rule'];
+        $event->update(['draw_rule' => $rule]);
+
+        return $this->done($event, $rule === 'stays' ? 'Empate: quem ganhar o par ou ímpar fica.' : 'Empate: saem os dois; quem ganhar o par ou ímpar volta primeiro.');
     }
 
     public function reopen(Game $game)

@@ -18,6 +18,7 @@
         'reopen' => route('organizer.games.reopen', $ph),
         'gameDestroy' => route('organizer.games.destroy', $ph),
         'finishEvent' => route('organizer.events.finish', $event),
+        'drawRule' => route('organizer.events.draw-rule', $event),
         'managers' => route('organizer.managers.store', $event),
         'managerDestroy' => route('organizer.managers.destroy', [$event, $ph]),
         'timer' => route('organizer.games.timer', $ph),
@@ -407,7 +408,14 @@
                         <div class="card card-pad space-y-3">
                             <p class="text-sm font-semibold">Próximo jogo</p>
                             <button type="button" @click="nextGame()" :disabled="busy || current?.status === 'live'" class="btn-accent w-full"><x-icon name="refresh" class="size-4"/>Quem ganha fica</button>
-                            <p class="text-xs text-muted">Vencedor permanece e enfrenta quem está esperando há mais tempo. Empate: saem os dois.</p>
+                            <p class="text-xs text-muted">Vencedor permanece e enfrenta quem está esperando há mais tempo.</p>
+                            <label class="block">
+                                <span class="text-xs font-semibold">Em caso de empate</span>
+                                <select class="input mt-1 text-sm" :value="state.event.draw_rule" @change="setDrawRule($event.target.value)" :disabled="busy">
+                                    <option value="stays">Par ou ímpar: quem ganha fica</option>
+                                    <option value="both_leave">Saem os dois: quem ganha o par ou ímpar volta primeiro</option>
+                                </select>
+                            </label>
                             <p class="rounded-xl bg-primary-50 px-3 py-2 text-xs text-primary" x-show="state.event.team_mode === 'pelada'">Modo pelada: ao encerrar o jogo, os primeiros a chegar do time que perdeu completam o time incompleto da fila.</p>
                             @include('partials.up-next', ['src' => 'state.live.up_next'])
                             <p class="text-xs text-amber-700" x-show="queuedCount" x-text="'+' + queuedCount + ' atrasado(s) esperando na fila'"></p>
@@ -430,7 +438,7 @@
                                 <template x-for="g in finishedGames" :key="g.id">
                                     <li class="flex items-center gap-2 px-4 py-2.5 text-sm">
                                         <span class="mono w-7 text-xs text-muted" x-text="'#' + g.sequence"></span>
-                                        <span class="flex-1 truncate"><span :class="g.result === 'home' && 'font-semibold'" x-text="g.home.name"></span> <span class="mono rounded bg-surface px-1.5" x-text="g.home.score + 'x' + g.away.score"></span> <span :class="g.result === 'away' && 'font-semibold'" x-text="g.away.name"></span></span>
+                                        <span class="min-w-0 flex-1"><span class="block truncate"><span :class="g.result === 'home' && 'font-semibold'" x-text="g.home.name"></span> <span class="mono rounded bg-surface px-1.5" x-text="g.home.score + 'x' + g.away.score"></span> <span :class="g.result === 'away' && 'font-semibold'" x-text="g.away.name"></span></span><span x-show="g.draw_winner" class="block text-[11px] text-amber-700" x-text="'par ou ímpar: ' + g.draw_winner"></span></span>
                                         <button type="button" @click="reopenGame(g)" class="text-xs font-semibold text-primary" x-show="state.event.status !== 'finished'">Corrigir</button>
                                     </li>
                                 </template>
@@ -592,6 +600,30 @@
                     </div>
                 </template>
             </div>
+        </div>
+
+        {{-- Empate: quem ganhou o par ou ímpar --}}
+        <div x-cloak x-show="drawModal" x-transition.opacity class="fixed inset-0 z-[1500] flex items-end justify-center bg-deep/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" @keydown.escape.window="drawModal = null">
+            <template x-if="drawModal">
+                <div @click.outside="drawModal = null" class="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-(--shadow-float) sm:rounded-3xl">
+                    <p class="text-3xl">✊✌️</p>
+                    <h2 class="mt-1 text-xl">Empate! Quem ganhou o par ou ímpar?</h2>
+                    <p class="mt-1 text-sm text-muted" x-text="state.event.draw_rule === 'stays' ? 'Quem ganhar fica em campo. Na tabela continua sendo empate.' : 'Saem os dois. Quem ganhar volta primeiro na fila.'"></p>
+                    <div class="mt-4 grid grid-cols-2 gap-2">
+                        <template x-for="side in ['home', 'away']" :key="side">
+                            <button type="button" @click="finishDraw(drawModal[side].id)" :disabled="busy" class="flex flex-col items-center gap-2 rounded-2xl border-2 border-line p-4 font-semibold transition hover:border-primary active:scale-95">
+                                <span class="size-6 rounded-full" :style="`background:${drawModal[side].color}`"></span>
+                                <span class="truncate" x-text="drawModal[side].name"></span>
+                            </button>
+                        </template>
+                    </div>
+                    <button type="button" @click="finishDraw(null, true)" :disabled="busy" class="btn-accent mt-3 w-full">🎲 Sortear pelo app</button>
+                    <div class="mt-2 flex gap-2">
+                        <button type="button" @click="drawModal = null" class="btn-ghost flex-1">Voltar</button>
+                        <button type="button" x-show="state.event.draw_rule !== 'stays'" @click="finishDraw(null)" :disabled="busy" class="btn-outline flex-1">Pular</button>
+                    </div>
+                </div>
+            </template>
         </div>
 
         {{-- Cobrança no grupo: prévia da imagem + compartilhar --}}
