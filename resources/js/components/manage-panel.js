@@ -252,21 +252,47 @@ export default (config) => ({
         this.subGuest = '';
         this.subLeaves = false;
     },
-    /** Quem pode entrar: fora deste jogo, agrupado por time (e sem time). */
-    get subCandidates() {
+    /** Disponíveis para entrar: inscritos, não foram embora e fora deste jogo. */
+    get subAvailable() {
         const g = this.current;
         if (!g) return [];
         const inGame = new Set([...g.lineup.home, ...g.lineup.away].filter((m) => !m.out).map((m) => m.id));
-        const available = this.state.participants.filter(
-            (p) => ['approved', 'confirmed'].includes(p.status) && !p.left && !inGame.has(p.id),
-        );
-        const groups = this.state.teams
-            .map((t) => ({ label: t.name, color: t.color, players: available.filter((p) => p.team_id === t.id) }))
+        return this.state.participants.filter((p) => ['approved', 'confirmed'].includes(p.status) && !p.left && !inGame.has(p.id));
+    },
+    /** Times na ordem da fila de jogos (próximo primeiro); os fora da fila vão para o fim. */
+    get teamsByQueue() {
+        const order = (this.state.live?.up_next?.queue || []).map((t) => t.id);
+        const pos = (id) => (order.includes(id) ? order.indexOf(id) : 999);
+        return [...this.state.teams].sort((a, b) => pos(a.id) - pos(b.id));
+    },
+    /** Quem pode entrar, agrupado por time na ordem da fila (e sem time), por ordem de chegada. */
+    get subCandidates() {
+        const available = this.subAvailable;
+        if (!this.current) return [];
+        const byArrival = (a, b) => (a.arrival_order ?? 999) - (b.arrival_order ?? 999);
+        const nextId = this.state.live?.up_next?.queue?.[0]?.id;
+        const groups = this.teamsByQueue
+            .map((t) => ({ label: t.name, color: t.color, next: t.id === nextId, players: available.filter((p) => p.team_id === t.id).sort(byArrival) }))
             .filter((grp) => grp.players.length);
-        const free = available.filter((p) => !p.team_id);
-        if (free.length) groups.push({ label: 'Sem time', color: '#94A3B8', players: free });
+        const free = available.filter((p) => !p.team_id).sort(byArrival);
+        if (free.length) groups.push({ label: 'Sem time', color: '#94A3B8', next: false, players: free });
 
         return groups.map((grp) => ({ ...grp, players: grp.players.map((p) => ({ id: p.id, name: p.short, arrival_order: p.arrival_order })) }));
+    },
+    /** Sugestão para quem foi embora: 1º a chegar do próximo time da fila (senão, 1º sem time que já chegou). */
+    get nextInLine() {
+        const available = this.subAvailable;
+        const byArrival = (a, b) => (a.arrival_order ?? 999) - (b.arrival_order ?? 999);
+        for (const t of this.state.live?.up_next?.queue || []) {
+            const p = available.filter((x) => x.team_id === t.id).sort(byArrival)[0];
+            if (p) return { id: p.id, name: p.short, label: `1º do ${t.name}`, color: t.color };
+        }
+        const free = available.filter((x) => !x.team_id && x.checked_in).sort(byArrival)[0];
+        return free ? { id: free.id, name: free.short, label: 'Próximo sem time', color: '#94A3B8' } : null;
+    },
+    markLeaves() {
+        this.subLeaves = true;
+        if (!this.subIn && !this.subGuest.trim() && this.nextInLine) this.subIn = this.nextInLine.id;
     },
     async saveSub() {
         const m = this.subModal;

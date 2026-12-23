@@ -72,7 +72,7 @@ class GameController extends Controller
         ]);
         [$in, $out] = $this->games->substitute($game, (int) $d['out_id'], $d['in_id'] ?? null, $d['guest_name'] ?? null, (bool) ($d['leaves'] ?? false), auth()->id());
 
-        return $this->done($game->event, "Entrou {$in->short_name}, saiu {$out->short_name}.".(($d['leaves'] ?? false) ? ' 🚑' : ''));
+        return $this->done($game->event, 'Entrou '.$in->short_name.', saiu '.rtrim($out->short_name, '.').'.'.(($d['leaves'] ?? false) ? ' 🚑' : ''));
     }
 
     public function play(Request $request, Game $game)

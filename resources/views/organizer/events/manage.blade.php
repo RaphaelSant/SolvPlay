@@ -540,15 +540,26 @@
                         <p class="label mt-4">O que aconteceu?</p>
                         <div class="grid grid-cols-2 gap-1.5">
                             <button type="button" @click="subLeaves = false" class="chip justify-center" :class="!subLeaves && 'chip-on'">🔁 Saiu deste jogo</button>
-                            <button type="button" @click="subLeaves = true" class="chip justify-center" :class="subLeaves && 'chip-on'">🚑 Foi embora</button>
+                            <button type="button" @click="markLeaves()" class="chip justify-center" :class="subLeaves && 'chip-on'">🚑 Foi embora</button>
                         </div>
                         <p class="mt-1.5 text-xs text-muted" x-text="subLeaves ? 'Sai dos times e do rodízio pelo resto da partida.' : 'Troca de time com quem entrar (ou fica de fora se quem entrar não tinha time).'"></p>
+
+                        <template x-if="nextInLine">
+                            <div class="mt-4 flex items-center gap-3 rounded-2xl border-2 p-3 transition" :class="subIn === nextInLine.id ? 'border-primary bg-primary-50' : (subLeaves ? 'border-accent/40 bg-accent/5' : 'border-line')">
+                                <span class="size-3 shrink-0 rounded-full" :style="`background:${nextInLine.color}`"></span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[11px] font-semibold uppercase tracking-wider text-muted">Próximo da fila</p>
+                                    <p class="truncate font-semibold"><span x-text="nextInLine.name"></span> <span class="text-xs font-normal text-muted" x-text="'· ' + nextInLine.label"></span></p>
+                                </div>
+                                <button type="button" @click="subIn = nextInLine.id; subGuest = ''" class="btn-sm shrink-0" :class="subIn === nextInLine.id ? 'btn-primary' : 'btn-outline'" x-text="subIn === nextInLine.id ? '✓ Selecionado' : 'Entrar ele'"></button>
+                            </div>
+                        </template>
 
                         <p class="label mt-4">Quem entra?</p>
                         <div class="max-h-60 space-y-3 overflow-y-auto">
                             <template x-for="group in subCandidates" :key="group.label">
                                 <div>
-                                    <p class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"><span class="size-2 rounded-full" :style="`background:${group.color}`"></span><span x-text="group.label"></span></p>
+                                    <p class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"><span class="size-2 rounded-full" :style="`background:${group.color}`"></span><span x-text="group.label"></span><span x-show="group.next" class="badge bg-accent/10 normal-case tracking-normal text-accent">próximo</span></p>
                                     <div class="grid grid-cols-2 gap-1.5">
                                         <template x-for="p in group.players" :key="p.id">
                                             <button type="button" @click="subIn = subIn === p.id ? '' : p.id; subGuest = ''" class="chip justify-start" :class="subIn === p.id && 'chip-on'"><span class="mono text-[10px] text-muted" x-text="p.arrival_order ? '#' + p.arrival_order : ''"></span><span class="truncate" x-text="p.name"></span></button>
